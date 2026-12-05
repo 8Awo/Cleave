@@ -102,7 +102,8 @@ public final class HeavyMetalClient {
         float pitch = INERTIA.getPitch(partialTick);
         float verticalOffset = INERTIA.getVerticalOffset(partialTick);
 
-        GreatswordHandRenderer.render(event, player, pose, roll, pitch, verticalOffset);
+        double nowTick = player.tickCount + (double) partialTick;
+        GreatswordHandRenderer.render(event, player, pose, roll, pitch, verticalOffset, controller.weaponTrail(), nowTick);
     }
 
     @SubscribeEvent

@@ -2,7 +2,11 @@ package com.dh.heavymetal.client.greatsword;
 
 import com.dh.heavymetal.client.animation.ViewmodelAnimation;
 import com.dh.heavymetal.client.animation.ViewmodelArmRenderer;
+import com.dh.heavymetal.client.animation.WeaponTrail;
+import com.dh.heavymetal.client.render.HeavyMetalRenderTypes;
+import com.dh.heavymetal.client.render.HeavyMetalShaders;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -16,7 +20,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 public final class GreatswordHandRenderer {
-    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose, float roll, float pitch, float verticalOffset) {
+    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose, float roll, float pitch, float verticalOffset, WeaponTrail trail, double nowTick) {
         Vector3f position = pose.position();
         event.setCanceled(true);
 
@@ -38,6 +42,7 @@ public final class GreatswordHandRenderer {
 
             ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.RIGHT, pose.rightArm(), event.getPackedLight());
             ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.LEFT, pose.leftArm(), event.getPackedLight());
+            GreatswordTrailRenderer.render(poseStack, event.getMultiBufferSource(), trail, pose, nowTick);
         } finally {
             poseStack.popPose();
         }

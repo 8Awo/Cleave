@@ -31,6 +31,8 @@ public final class AnimationController {
     private final Consumer<ViewmodelAnimation.Notify> notifyHandler;
     private final Consumer<AnimationPlayer.WindowSlice> stateHandler;
 
+    private final WeaponTrail weaponTrail = new WeaponTrail();
+
     private State state;
     private AnimationPlayer active;
 
@@ -96,6 +98,7 @@ public final class AnimationController {
     }
 
     private void beginTransition(State next, ViewmodelAnimation.Clip clip, double nowTick, double durationTicks) {
+        weaponTrail.end(nowTick);
         active.updateEvents(nowTick, notifyHandler, stateHandler);
 
         ViewmodelAnimation.Pose source = sample(nowTick);
@@ -210,7 +213,16 @@ public final class AnimationController {
             }
         }
 
-        if (phase != Phase.IDLE && elapsedTicks > 0)
-            active.seekSilently(nowTick, elapsedTicks / 20.0f);
+        if (phase != Phase.IDLE && elapsedTicks > 0) {
+            active.seekSilently(nowTick, elapsedTicks / 20.0F);
+            blendFrom = null;
+        }
+
+        if (state == State.ATTACK && (phase == Phase.ATTACK_01 || phase == Phase.ATTACK_02))
+            weaponTrail.begin(active.clip(), nowTick - elapsedTicks);
+    }
+
+    public WeaponTrail weaponTrail() {
+        return weaponTrail;
     }
 }
