@@ -41,12 +41,11 @@ public final class ViewmodelArmRenderer {
         ModelPart armPart = root.getChild(right ? "right_arm" : "left_arm");
         ModelPart sleevePart = root.getChild(right ? "right_sleeve" : "left_sleeve");
 
-        float centerX = (right ? 1.0f : -1.0f) * (slim ? 0.5f : 1.0f);
         poseStack.pushPose();
         try {
             poseStack.translate(pose.position().x, pose.position().y, pose.position().z);
             poseStack.mulPose(pose.rotation());
-            poseStack.translate(-centerX / 16.0f, -4.0f / 16.0f, 0.0f);
+            poseStack.translate(0.0f, -4.0f / 16.0f, 0.0f);
             armPart.render(poseStack, buffer.getBuffer(RenderType.entitySolid(skin.texture())), light, OverlayTexture.NO_OVERLAY);
 
             PlayerModelPart sleeve = right ? PlayerModelPart.RIGHT_SLEEVE : PlayerModelPart.LEFT_SLEEVE;

@@ -15,6 +15,7 @@ public final class AnimationController {
         IDLE,
         WALK,
         SPRINT,
+        AIRBORNE,
         ATTACK
     }
 
@@ -58,11 +59,12 @@ public final class AnimationController {
             case WALK -> clips.walk();
             case SPRINT -> clips.sprint();
             case ATTACK -> clips.attack();
+            case AIRBORNE -> clips.airborne();
         };
     }
 
     private static boolean isLocomotion(State state) {
-        return state == State.IDLE || state == State.WALK || state == State.SPRINT;
+        return state == State.IDLE || state == State.WALK || state == State.SPRINT || state == State.AIRBORNE;
     }
 
     private static boolean isGait(State state) {
@@ -116,9 +118,18 @@ public final class AnimationController {
         if (!isLocomotion(state) && !active.isFinished(nowTick))
             return;
 
-        State desired = lastGroundedLocomotion;
+        State desired = grounded || clips.airborne() == null ? lastGroundedLocomotion : State.AIRBORNE;
         if (state != desired) {
-            double blendTicks = isGait(state) && isGait(desired) ? SPRINT_BLEND_TICKS : LOCOMOTION_BLEND_TICKS;
+            double blendTicks;
+            if (desired == State.AIRBORNE)
+                blendTicks = 5.0;
+            else if (state == State.AIRBORNE)
+                blendTicks = 6.0;
+            else if (isGait(state) && isGait(desired))
+                blendTicks = SPRINT_BLEND_TICKS;
+            else
+                blendTicks = LOCOMOTION_BLEND_TICKS;
+
             transitionTo(desired, nowTick, blendTicks);
         }
 

@@ -55,9 +55,13 @@ public final class HeavyMetalClient {
             return;
         }
 
-        float roll = INERTIA.getRoll(event.getPartialTick());
-        float pitch = INERTIA.getPitch(event.getPartialTick());
-        GreatswordHandRenderer.render(event, player, pose, roll, pitch);
+        float partialTick = event.getPartialTick();
+
+        float roll = INERTIA.getRoll(partialTick);
+        float pitch = INERTIA.getPitch(partialTick);
+        float verticalOffset = INERTIA.getVerticalOffset(partialTick);
+
+        GreatswordHandRenderer.render(event, player, pose, roll, pitch, verticalOffset);
     }
 
     @SubscribeEvent
@@ -114,7 +118,7 @@ public final class HeavyMetalClient {
 
         AnimationController.State state = controller.getState();
         boolean enabled = state != AnimationController.State.ATTACK && state != AnimationController.State.EQUIP;
-        INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), enabled);
+        INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled);
     }
 
     private static void syncController(LocalPlayer player) {
@@ -122,11 +126,14 @@ public final class HeavyMetalClient {
         if (!canRender(player) || clips == null) {
             controller = null;
             controllerPlayer = null;
+            INERTIA.reset();
             return;
         }
+
         if (controller == null || controllerPlayer != player || controller.clips() != clips) {
             controllerPlayer = player;
             controller = new AnimationController(clips, player.tickCount);
+            INERTIA.reset();
         }
     }
 
@@ -168,12 +175,20 @@ public final class HeavyMetalClient {
         double dx = player.getX() - player.xo;
         double dz = player.getZ() - player.zo;
         if (dx * dx + dz * dz > 1.0)
-            return 0.0F;
+            return 0.0f;
 
         float yaw = player.getYRot() * Mth.DEG_TO_RAD;
         double forwardX = -Mth.sin(yaw);
         double forwardZ = Mth.cos(yaw);
 
         return (float) ((dx * forwardX + dz * forwardZ) * 20.0);
+    }
+
+    private static float getVerticalSpeed(LocalPlayer player) {
+        double dy = player.getY() - player.yo;
+        if (Math.abs(dy) > 4.0)
+            return 0.0f;
+
+        return (float) (dy * 20.0);
     }
 }

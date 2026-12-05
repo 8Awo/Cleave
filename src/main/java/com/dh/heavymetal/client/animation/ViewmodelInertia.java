@@ -6,16 +6,37 @@ public final class ViewmodelInertia {
     private static final float MAX_ROLL = 7.0F;
     private static final float MAX_PITCH = 5.0F;
     private static final float REFERENCE_SPEED = 4.3F;
+    private static final float VERTICAL_STRENGTH = 0.009F;
+    private static final float MAX_VERTICAL_OFFSET = 0.085F;
+    private static final float LANDING_STRENGTH = 0.20F;
+    private static final float MAX_LANDING_SPEED = 12.0F;
+
+    private final Spring vertical = new Spring(100.0F, 15.0F);
+
+    private boolean wasAirborne;
+    private float previousVerticalSpeed;
 
     private final Spring roll = new Spring(90.0F, 13.0F);
     private final Spring pitch = new Spring(75.0F, 12.0F);
 
-    public void tick(float lateralSpeed, float forwardSpeed, boolean enabled) {
+    public void tick(float lateralSpeed, float forwardSpeed, float verticalSpeed, boolean grounded, boolean enabled) {
         float targetRoll = enabled ? Mth.clamp(lateralSpeed / REFERENCE_SPEED, -1.0F, 1.0F) * MAX_ROLL : 0.0F;
         float targetPitch = enabled ? Mth.clamp(forwardSpeed / REFERENCE_SPEED, -1.0F, 1.0F) * MAX_PITCH : 0.0F;
+        float targetVertical = enabled && !grounded ? Mth.clamp(-verticalSpeed * VERTICAL_STRENGTH, -MAX_VERTICAL_OFFSET, MAX_VERTICAL_OFFSET) : 0.0F;
+
+        if (enabled && wasAirborne && grounded) {
+            float impactSpeed = Math.max(0.0F, -Math.min(previousVerticalSpeed, verticalSpeed));
+            impactSpeed = Math.min(impactSpeed, MAX_LANDING_SPEED);
+
+            vertical.addVelocity(-impactSpeed * LANDING_STRENGTH);
+        }
 
         roll.tick(targetRoll);
         pitch.tick(targetPitch);
+        vertical.tick(targetVertical);
+
+        wasAirborne = !grounded;
+        previousVerticalSpeed = grounded ? 0.0F : verticalSpeed;
     }
 
     public float getRoll(float partialTick) {
@@ -26,9 +47,17 @@ public final class ViewmodelInertia {
         return pitch.sample(partialTick);
     }
 
+    public float getVerticalOffset(float partialTick) {
+        return vertical.sample(partialTick);
+    }
+
     public void reset() {
         roll.reset();
         pitch.reset();
+        vertical.reset();
+
+        wasAirborne = false;
+        previousVerticalSpeed = 0.0F;
     }
 
     private static final class Spring {
@@ -65,6 +94,10 @@ public final class ViewmodelInertia {
             previousValue = 0.0F;
             value = 0.0F;
             velocity = 0.0F;
+        }
+
+        public void addVelocity(float impulse) {
+            velocity += impulse;
         }
     }
 }

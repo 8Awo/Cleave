@@ -16,29 +16,31 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 public final class GreatswordHandRenderer {
-    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose, float roll, float pitch) {
+    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose, float roll, float pitch, float verticalOffset) {
         Vector3f position = pose.position();
         event.setCanceled(true);
 
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
+
         try {
+            poseStack.translate(0.0F, verticalOffset, 0.0F);
             applyInertia(poseStack, pose, roll, pitch);
             poseStack.pushPose();
             try {
                 poseStack.translate(position.x, position.y, position.z);
                 poseStack.mulPose(pose.rotation());
-                poseStack.scale(2.0f, 2.0f, 1.0f);
+                poseStack.scale(2.0F, 2.0F, 1.0F);
                 Minecraft.getInstance().getItemRenderer().renderStatic(player, player.getMainHandItem(), ItemDisplayContext.NONE, false, poseStack, event.getMultiBufferSource(), player.level(), event.getPackedLight(), OverlayTexture.NO_OVERLAY, player.getId());
             } finally {
                 poseStack.popPose();
             }
+
+            ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.RIGHT, pose.rightArm(), event.getPackedLight());
+            ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.LEFT, pose.leftArm(), event.getPackedLight());
         } finally {
             poseStack.popPose();
         }
-
-        ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.RIGHT, pose.rightArm(), event.getPackedLight());
-        ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.LEFT, pose.leftArm(), event.getPackedLight());
     }
 
     private static void applyInertia(PoseStack poseStack, ViewmodelAnimation.Pose pose, float roll, float pitch) {
