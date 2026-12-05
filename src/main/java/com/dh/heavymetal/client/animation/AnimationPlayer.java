@@ -1,5 +1,7 @@
 package com.dh.heavymetal.client.animation;
 
+import java.util.function.Consumer;
+
 public class AnimationPlayer {
     private final ViewmodelAnimation.Clip clip;
     private final boolean looping;
@@ -8,11 +10,47 @@ public class AnimationPlayer {
     private double anchorTime;
     private float playbackRate;
 
+    private int nextNotifyIndex;
+    private float previousEventTime;
+
+    public record WindowSlice(ViewmodelAnimation.NotifyState state, float from, float to) {}
+
     public AnimationPlayer(ViewmodelAnimation.Clip clip, double nowTick, boolean looping) {
         this.clip = clip;
         this.looping = looping;
         this.anchorTick = nowTick;
         this.playbackRate = 1.0F;
+    }
+
+    public void updateEvents(double nowTick, Consumer<ViewmodelAnimation.Notify> notifyHandler, Consumer<WindowSlice> stateHandler) {
+        if (looping)
+            return;
+
+        float currentTime = isFinished(nowTick) ? clip.duration() : getTime(nowTick);
+        ViewmodelAnimation.Notify[] notifies = clip.notifies();
+        while (nextNotifyIndex < notifies.length) {
+            ViewmodelAnimation.Notify notify = notifies[nextNotifyIndex];
+            if (notify.time() > currentTime)
+                break;
+
+            nextNotifyIndex++;
+            notifyHandler.accept(notify);
+        }
+
+        if (currentTime <= previousEventTime)
+            return;
+
+        for (ViewmodelAnimation.NotifyState state : clip.states()) {
+            if (state.start() >= currentTime)
+                break;
+
+            float from = Math.max(previousEventTime, state.start());
+            float to = Math.min(currentTime, state.end());
+            if (from < to)
+                stateHandler.accept(new WindowSlice(state, from, to));
+        }
+
+        previousEventTime = currentTime;
     }
 
     private double getElapsedTime(double nowTick) {

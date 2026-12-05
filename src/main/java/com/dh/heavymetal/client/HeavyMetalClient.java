@@ -6,6 +6,7 @@ import com.dh.heavymetal.client.animation.ViewmodelAnimation;
 import com.dh.heavymetal.client.animation.ViewmodelInertia;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
+import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
 import com.dh.heavymetal.registry.ModItems;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
@@ -146,7 +147,7 @@ public final class HeavyMetalClient {
 
         if (controller == null || controllerPlayer != player || controller.clips() != clips) {
             controllerPlayer = player;
-            controller = new AnimationController(clips, player.tickCount);
+            controller = new AnimationController(clips, player.tickCount, GreatswordNotifyHandler::onNotify, GreatswordNotifyHandler::onState);
             INERTIA.reset();
         }
     }

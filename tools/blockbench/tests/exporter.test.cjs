@@ -91,6 +91,7 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
     const animation = {all: animations, selected: animations[1]};
     const parser = {context: {animation: animations[0]}};
     const originalValues = {position: [1, 2, 3]};
+    let bakedSamples = 0;
     const animator = {MolangParser: parser, _last_values: originalValues,
         showDefaultPose() {
             for (const node of nodes) {
@@ -100,6 +101,7 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
             }
         },
         stackAnimations(clips, inLoop, blends, options) {
+            bakedSamples++;
             assert.equal(clips.length, 1);
             assert.equal(options.effects, false);
             assert.equal(camera.linked_preview, '');
@@ -145,7 +147,8 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
         for (let i = 0; i < 100 && !output.length && !messages.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
         return {output, messages};
     }
-    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes, armGroups, armCubes};
+    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes, armGroups, armCubes,
+        get bakedSamples() { return bakedSamples; }};
 }
 
 test('uniform endpoints, center position, and independent camera transforms', async () => {
@@ -197,6 +200,7 @@ test('both arms use their cube centers and independently animated group rotation
 
 test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV', async () => {
     const h = harness({duration: 2});
+    h.animations[1].markers = [{name: 'hm:sound', time: 0.45}];
     h.animations.reverse();
     const {output, messages} = await h.run('all');
     assert.deepEqual(messages, []);
@@ -208,14 +212,77 @@ test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV
     assert.equal(idle.duration, 0);
     assert.equal(idle.frames.length, 1);
     assert.equal(idle.frames[0].cameraFovOffset, 0);
+    assert.deepEqual(idle.notifies, []);
+    assert.deepEqual(idle.states, []);
     const attack = JSON.parse(await zip.file('attack_01.json').async('string'));
     assert.equal(attack.frames.length, 121);
+    assert.deepEqual(attack.notifies, [{type: 'sound', time: 0.45}]);
+    assert.deepEqual(attack.states, []);
     for (const clip of [idle, attack])
         for (const frame of clip.frames)
             for (const arm of [frame.rightArm, frame.leftArm]) {
                 assert.equal(arm.position.length, 3);
                 assert.equal(arm.rotation.length, 4);
             }
+});
+
+test('timed markers export sorted notifies and paired state windows without modifying the marker list', async () => {
+    const h = harness({duration: 1.375});
+    const markers = [
+        {name: 'hm:hit_start', time: 0.9},
+        {name: 'hm:trail_end', time: 1},
+        {name: 'hm:sound + hit_start', time: 0.5},
+        {name: 'hm:hit_end', time: 0.9},
+        {name: 'hm:hit_end', time: 1.1},
+        {name: 'hm:trail_start', time: 0.4},
+        {name: 'hm:sound', time: 1.375},
+        {name: 'hm:sound', time: 0},
+        {name: 'reference only', time: 2}
+    ];
+    h.animations[1].markers = markers;
+    const original = structuredClone(markers);
+    const {output, messages} = await h.run();
+    assert.deepEqual(messages, []);
+    const clip = JSON.parse(output[0].content);
+    assert.equal(clip.duration, 1.375);
+    assert.equal(clip.frames.length, 84);
+    assert.deepEqual(clip.notifies, [
+        {type: 'sound', time: 0},
+        {type: 'sound', time: 0.5},
+        {type: 'sound', time: 1.375}
+    ]);
+    assert.deepEqual(clip.states, [
+        {type: 'trail', start: 0.4, end: 1},
+        {type: 'hit', start: 0.5, end: 0.9},
+        {type: 'hit', start: 0.9, end: 1.1}
+    ]);
+    assert.deepEqual(markers, original);
+});
+
+test('invalid timed markers fail before any clip is baked or exported', async () => {
+    for (const [markers, expected] of [
+        [[{name: 'hm:hit', time: 0.1}], /Unknown event.*hit/],
+        [[{name: 'hm:sound+', time: 0.1}], /Unknown event/],
+        [[{name: 'hm:sound', time: NaN}], /Invalid event time/],
+        [[{name: 'hm:sound', time: -0.1}], /Invalid event time/],
+        [[{name: 'hm:sound', time: 2}], /Invalid event time/],
+        [[{name: 'hm:hit_end', time: 0.2}], /Missing state start.*hit/],
+        [[{name: 'hm:trail_start', time: 0.5}], /Unclosed notify states.*trail/],
+        [[{name: 'hm:hit_start', time: 0.1}, {name: 'hm:hit_start', time: 0.3}, {name: 'hm:hit_end', time: 0.5}], /Duplicate state start.*hit/],
+        [[{name: 'hm:hit_start+hit_end', time: 0.5}], /Missing state start|Invalid state duration/],
+        [[{name: 'hm:hit_start', time: 0.5}, {name: 'hm:hit_end', time: 0.5000000001}], /Invalid state duration.*hit/]
+    ]) {
+        const h = harness({duration: 1.375});
+        h.animations[1].markers = markers;
+        const {output, messages} = await h.run('all');
+        assert.equal(output.length, 0);
+        assert.equal(messages.length, 1);
+        assert.match(messages[0], /attack_01/);
+        assert.match(messages[0], expected);
+        assert.equal(h.bakedSamples, 0);
+        assert.equal(h.timeline.time, 0.4);
+        assert.equal(h.camera.linked_preview, 'main');
+    }
 });
 
 test('invalid sampled transforms, duplicate names, and missing camera do not export partial files', async () => {

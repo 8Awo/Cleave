@@ -158,8 +158,54 @@
             names.add(name);
             const duration = animation.getMaxLength();
             requireCondition(Number.isFinite(duration) && duration >= 0 && duration <= 1000, name + ': animation duration must be between 0 and 1000 seconds.');
-            return {animation, name, duration};
+            return {animation, name, duration, events: exportEvents(animation, duration)};
         });
+    }
+
+    function exportEvents(animation, duration) {
+        const commands = [];
+        const label = animation.name + ': ';
+        for (const marker of animation.markers ?? []) {
+            if (typeof marker?.name !== 'string' || !marker.name.startsWith('hm:'))
+                continue;
+            const time = marker.time;
+            requireCondition(Number.isFinite(time) && time >= 0 && time <= duration, label + 'Invalid event time.');
+
+            for (const command of marker.name.slice(3).split('+').map(value => value.trim())) {
+                if (command === 'sound') {
+                    commands.push({type: 'sound', action: 'notify', time});
+                    continue;
+                }
+                const match = /^(hit|trail)_(start|end)$/.exec(command);
+                requireCondition(match, label + 'Unknown event: ' + command);
+                const [, type, action] = match;
+                commands.push({type, action, time});
+            }
+        }
+
+        // Close existing windows before opening new ones at the same time.
+        commands.sort((a, b) => a.time - b.time || Number(b.action === 'end') - Number(a.action === 'end'));
+
+        const notifies = [];
+        const states = [];
+        const openedStates = new Map();
+        for (const {type, action, time} of commands) {
+            if (action === 'notify') {
+                notifies.push({type, time});
+            } else if (action === 'start') {
+                requireCondition(!openedStates.has(type), label + 'Duplicate state start: ' + type);
+                openedStates.set(type, time);
+            } else {
+                requireCondition(openedStates.has(type), label + 'Missing state start: ' + type);
+                const start = openedStates.get(type);
+                requireCondition(Math.fround(time) > Math.fround(start), label + 'Invalid state duration: ' + type);
+                states.push({type, start, end: time});
+                openedStates.delete(type);
+            }
+        }
+        requireCondition(openedStates.size === 0, label + 'Unclosed notify states: ' + [...openedStates.keys()].join(', '));
+        states.sort((a, b) => a.start - b.start);
+        return {notifies, states};
     }
 
     function bakeClips(rig, clips) {
@@ -198,7 +244,7 @@
                 [rig.leftArm.group.name, rig.leftArm.cube]
             ].map(([name, cube]) => [name, cube.mesh, cube.mesh.matrix.clone()]);
 
-            for (const {animation, name, duration} of clips) {
+            for (const {animation, name, duration, events} of clips) {
                 Animation.selected = animation;
                 const count = Math.ceil(duration * SAMPLE_RATE);
                 const frames = [];
@@ -218,7 +264,7 @@
                         throw new Error(name + ' @ ' + Timeline.time.toFixed(4) + 's: ' + error.message);
                     }
                 }
-                result.push({name, content: JSON.stringify({duration, frames})});
+                result.push({name, content: JSON.stringify({duration, frames, ...events})});
             }
         } finally {
             Timeline.time = originalTime;
@@ -319,8 +365,8 @@
         title: 'HeavyMetal Animation Exporter',
         author: 'HeavyMetal',
         icon: 'movie',
-        description: 'Bake weapon, both arms and Cameras transforms into HeavyMetal viewmodel clips at 60 Hz.',
-        version: '1.1.0',
+        description: 'Bake weapon, arms, camera and timed animation events into HeavyMetal viewmodel clips at 60 Hz.',
+        version: '1.2.0',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],

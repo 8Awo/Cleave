@@ -2,6 +2,8 @@ package com.dh.heavymetal.client.animation;
 
 import net.minecraft.util.Mth;
 
+import java.util.function.Consumer;
+
 public final class AnimationController {
     private static final float WALK_SPEED = 4.3F;
     private static final float SPRINT_SPEED = 5.6F;
@@ -26,6 +28,8 @@ public final class AnimationController {
     }
 
     private final ViewmodelAnimation.Clips clips;
+    private final Consumer<ViewmodelAnimation.Notify> notifyHandler;
+    private final Consumer<AnimationPlayer.WindowSlice> stateHandler;
 
     private State state;
     private AnimationPlayer active;
@@ -42,8 +46,11 @@ public final class AnimationController {
     private int attackIndex;
     private boolean attackQueued;
 
-    public AnimationController(ViewmodelAnimation.Clips clips, double nowTick) {
+    public AnimationController(ViewmodelAnimation.Clips clips, double nowTick, Consumer<ViewmodelAnimation.Notify> notifyHandler, Consumer<AnimationPlayer.WindowSlice> stateHandler) {
         this.clips = clips;
+        this.notifyHandler = notifyHandler;
+        this.stateHandler = stateHandler;
+
         if (clips.equip() != null && clips.equip().duration() > 0.0f) {
             state = State.EQUIP;
             active = new AnimationPlayer(clips.equip(), nowTick, false);
@@ -90,6 +97,8 @@ public final class AnimationController {
     }
 
     private void beginTransition(State next, ViewmodelAnimation.Clip clip, double nowTick, double durationTicks) {
+        active.updateEvents(nowTick, notifyHandler, stateHandler);
+
         ViewmodelAnimation.Pose source = sample(nowTick);
         AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLocomotion(next));
         if (isGait(state) && isGait(next) && active.clip().duration() > 0.0F) {
@@ -136,6 +145,8 @@ public final class AnimationController {
     }
 
     public void tick(double nowTick, float speed, boolean sprinting, boolean grounded) {
+        active.updateEvents(nowTick, notifyHandler, stateHandler);
+
         if (grounded) {
             moving = moving ? speed > 0.12f : speed > 0.25f;
 

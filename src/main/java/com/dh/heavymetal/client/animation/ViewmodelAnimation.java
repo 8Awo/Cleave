@@ -13,10 +13,14 @@ import org.slf4j.Logger;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.util.*;
 
 public final class ViewmodelAnimation extends SimplePreparableReloadListener<ViewmodelAnimation.Clips> {
     private static final Gson GSON = new Gson();
     private static final Logger LOGGER = LogUtils.getLogger();
+
+    private static final Set<String> NOTIFY_TYPES = Set.of("sound");
+    private static final Set<String> STATE_TYPES = Set.of("hit", "trail");
 
     public static final ViewmodelAnimation INSTANCE = new ViewmodelAnimation();
 
@@ -69,7 +73,14 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
         }
     };
 
-    public record Clip(float duration, Frame[] frames) {
+    public record Clip(float duration, Frame[] frames, Notify[] notifies, NotifyState[] states) {
+        public Clip {
+            if (notifies == null)
+                notifies = new Notify[0];
+            if (states == null)
+                states = new NotifyState[0];
+        }
+
         public Pose sample(float time) {
             float progress = duration > 0.0f ? Mth.clamp(time / duration, 0.0f, 1.0f) : 0.0f;
             float frameIndex = progress * (frames.length - 1);
@@ -113,6 +124,13 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
         }
     }
 
+    public record Notify(String type, float time) {}
+    public record NotifyState(String type, float start, float end) {
+        public boolean isActive(float time) {
+            return time >= start && time < end;
+        }
+    }
+
     private static Clip load(ResourceManager manager, String name) throws IOException {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("heavy_metal", "animations/greatsword/" + name + ".json");
         try(BufferedReader reader = manager.openAsReader(id)) {
@@ -129,6 +147,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
                     throw new IOException("Invalid camera frame: " + id);
             }
 
+            validateEvents(clip, id);
             return clip;
         }
     }
@@ -168,5 +187,35 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     public Clips getClips() {
         return clips;
+    }
+
+    private static void validateEvents(Clip clip, ResourceLocation id) throws IOException {
+        for (Notify notify : clip.notifies()) {
+            if (notify == null || notify.type() == null || !NOTIFY_TYPES.contains(notify.type()))
+                throw new IOException("Invalid notify type: " + id);
+
+            if (!Float.isFinite(notify.time()) || notify.time() < 0.0F || notify.time() > clip.duration())
+                throw new IOException("Invalid notify time: " + id);
+        }
+
+        for (NotifyState state : clip.states()) {
+            if (state == null || state.type() == null || !STATE_TYPES.contains(state.type()))
+                throw new IOException("Invalid notify state type: " + id);
+
+            if (!Float.isFinite(state.start()) || !Float.isFinite(state.end())
+                    || state.start() < 0.0F || state.end() <= state.start() || state.end() > clip.duration())
+                throw new IOException("Invalid notify state range: " + id);
+        }
+
+        Arrays.sort(clip.notifies(), Comparator.comparingDouble(Notify::time));
+        Arrays.sort(clip.states(), Comparator.comparingDouble(NotifyState::start));
+
+        Map<String, Float> previousEnds = new HashMap<>();
+        for (NotifyState state : clip.states()) {
+            if (state.start() < previousEnds.getOrDefault(state.type(), 0.0F))
+                throw new IOException("Overlapping notify states: " + id);
+
+            previousEnds.put(state.type(), state.end());
+        }
     }
 }

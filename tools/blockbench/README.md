@@ -1,6 +1,6 @@
 # HeavyMetal Animation Exporter
 
-HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.1.0에서는 양팔 트랙을 추가했습니다.
+HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.2.0에서는 10강의 Animation Notify와 Notify State를 추가했습니다.
 
 ## 설치 및 사용
 
@@ -10,7 +10,7 @@ HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에
 4. 대검 `.bbmodel` 프로젝트를 열고 **Animate** 모드로 전환합니다.
 5. **File → Export → Export HeavyMetal Animations...**를 선택합니다.
 6. 애니메이션을 선택합니다. 현재 선택한 애니메이션이 기본값입니다. **All animations (ZIP)**를 선택하면 모든 클립을 개별 JSON으로 묶어 저장합니다.
-7. `idle.json`, `attack_01.json`을 다음 폴더에 배치합니다. ZIP을 선택했다면 압축을 풀고 해당 JSON 파일들을 복사합니다.
+7. `idle.json`, `attack_01.json`, `attack_02.json` 등 런타임에서 사용하는 클립을 다음 폴더에 배치합니다. ZIP을 선택했다면 압축을 풀고 해당 JSON 파일들을 복사합니다.
 
 이전 버전을 같은 파일에서 불러왔다면 Plugins 창에서 플러그인을 Reload하면 됩니다. 다른 위치의 복사본을 사용 중이라면 이 폴더의 최신 파일을 선택하세요.
 
@@ -56,7 +56,9 @@ src/main/resources/assets/heavy_metal/animations/greatsword/
         "rotation": [0, 0, 0, 1]
       }
     }
-  ]
+  ],
+  "notifies": [],
+  "states": []
 }
 ```
 
@@ -70,6 +72,8 @@ src/main/resources/assets/heavy_metal/animations/greatsword/
 | `cameraFovOffset` | 애니메이션 FOV − 기본 FOV, 도 단위 |
 | `rightArm` | 현재 카메라 기준 오른팔 큐브 중심 위치 및 최종 회전 (XYZ, XYZW) |
 | `leftArm` | 현재 카메라 기준 왼팔 큐브 중심 위치 및 최종 회전 (XYZ, XYZW) |
+| `notifies` | 단발 이벤트 배열, `{type, time}` |
+| `states` | 지속 이벤트 배열, `{type, start, end}` |
 
 Blockbench와 NeoForge 1.21.1 카메라의 로컬 좌표는 모두 +X 오른쪽, +Y 위쪽, -Z 전방입니다. 모델 단위 16을 1블록으로 변환합니다. 검의 고정 Z 45°와 부모 그룹의 변환은 이미 반영되므로 무기나 팔에 해당 회전을 다시 곱하지 않습니다. 카메라 오프셋에도 추가적인 X/Z 부호 반전이나 Y축 180° 회전을 적용하지 않습니다. 팔은 1배 크기로 렌더링하는 것을 전제로 합니다.
 
@@ -77,13 +81,47 @@ Blockbench와 NeoForge 1.21.1 카메라의 로컬 좌표는 모두 +X 오른쪽,
 
 Blockbench가 계산한 보간 및 최종 그룹 행렬을 사용하며, 한 번에 한 애니메이션만 계산하므로 다른 재생 중인 애니메이션이 섞이지 않습니다. 카메라 FOV는 매 프레임 기본값을 복원하고 현재 키프레임 결과를 읽습니다. 기존 타임라인 시간, 재생 여부, 애니메이션 선택 및 씬 자세를 베이크 전 상태로 복원합니다.
 
-현재 JSON 포맷은 무기와 양팔의 강체 변환 및 카메라 트랙에 한정합니다. 팔 텍스처와 실제 모델은 Minecraft에서 렌더링하며, 애니메이션 컨트롤러 간 전환, 사운드/파티클, 크기 애니메이션, 벽 충돌은 내보내지 않습니다. 실제 시간이나 외부 상태에 의존하는 Molang 표현식은 완전히 재현되지 않을 수 있습니다.
+현재 JSON 포맷은 무기와 양팔의 강체 변환, 카메라 트랙 및 아래의 마커 이벤트를 지원합니다. 팔 텍스처와 실제 모델은 Minecraft에서 렌더링하며, Blockbench의 사운드/파티클 채널 자체나 크기 애니메이션, 충돌 데이터는 내보내지 않습니다. 실제 시간이나 외부 상태에 의존하는 Molang 표현식은 완전히 재현되지 않을 수 있습니다.
+
+## Animation Notify 및 Notify State
+
+Animate 모드에서 공격 클립을 선택한 후 타임라인의 **Set Marker**(Ctrl+M)로 마커를 추가하고, 더블 클릭하여 이름을 설정합니다.
+
+| 마커 이름 | 예시 시간(초) | 의미 |
+|---|---:|---|
+| `hm:trail_start` | 0.40 | 잔상 활성화 시작 |
+| `hm:sound` | 0.45 | 효과음 이벤트 |
+| `hm:hit_start` | 0.50 | 히트박스 활성화 시작 |
+| `hm:hit_end` | 0.90 | 히트박스 활성화 종료 |
+| `hm:trail_end` | 1.00 | 잔상 활성화 종료 |
+
+시간은 실제 공격 모션에 맞게 조정하면 됩니다. 같은 시점에 여러 이벤트가 필요하면 `hm:sound+hit_start`처럼 한 마커에 합칠 수 있습니다.
+
+이 예시는 클립의 기존 `duration` 및 `frames`에 다음 데이터를 추가합니다.
+
+```json
+{
+  "notifies": [
+    {"type": "sound", "time": 0.45}
+  ],
+  "states": [
+    {"type": "trail", "start": 0.4, "end": 1.0},
+    {"type": "hit", "start": 0.5, "end": 0.9}
+  ]
+}
+```
+
+- 마커 시간은 초 단위 그대로 저장하며 프레임 번호로 변환하지 않습니다.
+- `hm:`으로 시작하지 않는 일반 마커는 무시하며, 이벤트가 없는 클립은 두 배열을 빈 배열로 내보냅니다.
+- 시작과 종료가 쌍을 이루어야 합니다. 서로 다른 종류의 구간은 겹칠 수 있지만 같은 종류의 구간은 겹칠 수 없습니다. 같은 종류의 구간이 연속된다면 `hm:hit_end+hit_start`로 연결할 수 있습니다.
+- 애니메이션 길이 밖의 이벤트, 지원하지 않는 이름, 누락된 시작 또는 종료, 길이가 0인 구간은 베이크 전에 오류로 표시합니다.
+- 마커만으로 실제 피해 판정이나 잔상이 구현되는 것은 아닙니다. Java의 이벤트 처리 및 이후 충돌/렌더링 시스템에서 사용합니다.
 
 ## 현재 런타임 호환성
 
-[HeavyMetal b7c1f86](https://github.com/zinkaive/HeavyMetal/tree/b7c1f868255d94e1a9c0b277e5b56508af027123)의 `ViewmodelAnimation.Frame`은 무기와 카메라 필드를 읽습니다. `GreatswordCameraAnimator`와 `CameraMixin`이 현재 상대 회전과 위치를 그대로 사용하는 것을 확인했습니다.
+[HeavyMetal bb6cf6e](https://github.com/zinkaive/HeavyMetal/commit/bb6cf6e)의 `ViewmodelAnimation.Frame`은 무기, 카메라 및 양팔 필드를 읽습니다. `GreatswordCameraAnimator`와 `CameraMixin`이 현재 상대 회전과 위치를 그대로 사용합니다.
 
-**양팔 트랙은 6강의 `ArmFrame` 형식에 맞춰 내보냅니다.** 현재 작업 중인 로컬 Java 코드의 `ArmFrame(float[] position, float[] rotation)`과도 이름 및 배열 규약이 일치합니다. 실제 팔의 재생과 렌더링은 Java 쪽에서 별도로 연결해야 합니다. 기존 무기와 카메라 데이터 형식은 그대로 유지됩니다.
+**새 이벤트 배열은 10강의 `Notify(String type, float time)`과 `NotifyState(String type, float start, float end)` 형식과 일치합니다.** 기존 Transform 규약은 유지됩니다. bb6cf6e에서는 이벤트를 실제로 처리하는 Java 런타임을 추가해야 합니다.
 
 ## 검증
 
@@ -91,6 +129,7 @@ Blockbench가 계산한 보간 및 최종 그룹 행렬을 사용하며, 한 번
 - [Blockbench 플러그인 공식 안내](https://blockbench.net/wiki/docs/plugin/), [Blockbench 5.2.4 소스](https://github.com/JannisX11/blockbench/tree/a9603c8f144de07ef2fad03102fe0ef648ff014e), [Cameras 1.2.2 소스](https://github.com/JannisX11/blockbench-plugins/blob/3996b957c6c91725fb8a11bcd26161bc3f43632a/plugins/cameras.js)를 검토했습니다.
 - 실제 리그의 UV 및 팔 큐브 자료와 설치된 Blockbench의 THREE 및 JSZip으로 Node.js에서 내보내기 동작, 행렬 및 quaternion, FOV, ZIP, 유효성 검사, 상태 복원을 검증합니다.
 - 1.1.0의 자동 테스트는 양팔의 독립적인 회전, 카메라 상대 중심, 비정상적인 팔 리그 검출을 포함합니다.
+- 1.2.0의 자동 테스트는 여러 마커의 정렬, 동시 이벤트, 구간 연결, 이벤트가 없는 클립, 잘못된 마커의 일괄 내보내기 차단을 포함합니다. 설치된 Blockbench 5.2.3의 마커 API와 시간 규약도 확인했습니다.
 - **Blockbench UI에서 실제 설치하거나 내보내기를 실행하지 않았으며 Minecraft도 실행하지 않았습니다.** 자동 테스트의 편집기 API 부분은 테스트 더블입니다.
 
 재현하려면 이 폴더에서 다음 명령을 실행합니다. 테스트에는 Blockbench Desktop의 `resources/app.asar`와 Node.js가 필요합니다. 기본 설치 경로와 다르면 `BLOCKBENCH_ASAR` 환경 변수에 실제 경로를 지정하세요. 플러그인 자체를 설치할 때 npm이나 Node.js는 별도로 필요하지 않습니다.
