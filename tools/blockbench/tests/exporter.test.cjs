@@ -218,7 +218,11 @@ test('both arms use their cube centers and independently animated group rotation
 
 test('blade sockets are stored once relative to the texture center and reconstruct animated positions without extra scaling', async () => {
     const h = harness({sockets: true, duration: 1.375});
-    h.animations[1].markers = [{name: 'hit_start', time: 0.5}, {name: 'hit_end', time: 0.9}];
+    h.animations[1].markers = [
+        {name: 'trail_start', time: 0.7083},
+        {name: 'sound+hit', time: 0.7917},
+        {name: 'trail_end', time: 0.9167}
+    ];
     const {output, messages} = await h.run('all');
     assert.deepEqual(messages, []);
     const zip = await JSZip.loadAsync(await output[0].content.arrayBuffer());
@@ -227,7 +231,8 @@ test('blade sockets are stored once relative to the texture center and reconstru
     const blade = {base: [-0.125, -0.25, 0], tip: [-0.125, 0.875, 0]};
     assert.deepEqual(idle.blade, blade);
     assert.deepEqual(attack.blade, blade);
-    assert.deepEqual(attack.states, [{type: 'hit', start: 0.5, end: 0.9}]);
+    assert.deepEqual(attack.states, [{type: 'trail', start: 0.7083, end: 0.9167}]);
+    assert.deepEqual(attack.notifies, [{type: 'sound', time: 0.7917}, {type: 'hit', time: 0.7917}]);
     assert.equal(attack.frames.length, 84);
     near(h.bladeNodes[1].mesh.scale.toArray(), [0.38, 0.38, 0.38]);
     for (const [i, frame] of [...idle.frames, ...attack.frames].entries()) {
@@ -267,7 +272,7 @@ test('partial, duplicate, incorrectly parented, invalid, or animated blade socke
 
 test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV', async () => {
     const h = harness({duration: 2});
-    h.animations[1].markers = [{name: 'sound', time: 0.45}];
+    h.animations[1].markers = [{name: 'sound', time: 0.45}, {name: 'hm:hit', time: 0.6}];
     h.animations.reverse();
     const {output, messages} = await h.run('all');
     assert.deepEqual(messages, []);
@@ -283,7 +288,7 @@ test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV
     assert.deepEqual(idle.states, []);
     const attack = JSON.parse(await zip.file('attack_01.json').async('string'));
     assert.equal(attack.frames.length, 121);
-    assert.deepEqual(attack.notifies, [{type: 'sound', time: 0.45}]);
+    assert.deepEqual(attack.notifies, [{type: 'sound', time: 0.45}, {type: 'hit', time: 0.6}]);
     assert.deepEqual(attack.states, []);
     for (const clip of [idle, attack])
         for (const frame of clip.frames)
@@ -293,14 +298,14 @@ test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV
             }
 });
 
-test('timed markers export sorted notifies and paired state windows without modifying the marker list', async () => {
+test('timed markers export single hit notifies and paired trail windows without modifying the marker list', async () => {
     const h = harness({duration: 1.375});
     const markers = [
-        {name: 'hit_start', time: 0.9},
-        {name: 'trail_end', time: 1},
-        {name: 'sound + hit_start', time: 0.5},
-        {name: 'hit_end', time: 0.9},
-        {name: 'hm:hit_end', time: 1.1},
+        {name: 'trail_start', time: 0.9},
+        {name: 'sound', time: 0.5},
+        {name: 'hit', time: 0.65},
+        {name: 'trail_end', time: 0.9},
+        {name: 'hm:trail_end', time: 1.1},
         {name: 'trail_start', time: 0.4},
         {name: 'hm:sound', time: 1.375},
         {name: 'sound', time: 0},
@@ -317,32 +322,37 @@ test('timed markers export sorted notifies and paired state windows without modi
     assert.deepEqual(clip.notifies, [
         {type: 'sound', time: 0},
         {type: 'sound', time: 0.5},
+        {type: 'hit', time: 0.65},
         {type: 'sound', time: 1.375}
     ]);
     assert.deepEqual(clip.states, [
-        {type: 'trail', start: 0.4, end: 1},
-        {type: 'hit', start: 0.5, end: 0.9},
-        {type: 'hit', start: 0.9, end: 1.1}
+        {type: 'trail', start: 0.4, end: 0.9},
+        {type: 'trail', start: 0.9, end: 1.1}
     ]);
     assert.deepEqual(markers, original);
 });
 
 test('invalid timed markers fail before any clip is baked or exported', async () => {
     for (const [markers, expected] of [
-        [[{name: 'hm:hit', time: 0.1}], /Unknown event.*hit/],
+        [[{name: 'hm:unknown', time: 0.1}], /Unknown event.*unknown/],
         [[{name: 'hm:sound+', time: 0.1}], /Unknown event/],
         [[{name: 'sound+unknown', time: 0.1}], /Unknown event.*unknown/],
         [[{name: 'sound', time: 2}], /Invalid event time/],
-        [[{name: 'hit_end', time: 0.2}], /Missing state start.*hit/],
+        [[{name: 'hit', time: 2}], /Invalid event time/],
+        [[{name: 'hit_end', time: 0.2}], /hit_end.*use hit/i],
+        [[{name: 'hm:hit_start', time: 0.2}], /hit_start.*use hit/i],
+        [[{name: 'hit_start', time: 0.5}, {name: 'hit_end', time: 0.9}], /hit_start.*use hit/i],
+        [[{name: 'sound+hit_start', time: 0.5}], /hit_start.*use hit/i],
+        [[{name: 'trail_end', time: 0.2}], /Missing state start.*trail/],
         [[{name: 'trail_start', time: 0.5}], /Unclosed notify states.*trail/],
         [[{name: 'hm:sound', time: NaN}], /Invalid event time/],
         [[{name: 'hm:sound', time: -0.1}], /Invalid event time/],
         [[{name: 'hm:sound', time: 2}], /Invalid event time/],
-        [[{name: 'hm:hit_end', time: 0.2}], /Missing state start.*hit/],
+        [[{name: 'hm:trail_end', time: 0.2}], /Missing state start.*trail/],
         [[{name: 'hm:trail_start', time: 0.5}], /Unclosed notify states.*trail/],
-        [[{name: 'hm:hit_start', time: 0.1}, {name: 'hm:hit_start', time: 0.3}, {name: 'hm:hit_end', time: 0.5}], /Duplicate state start.*hit/],
-        [[{name: 'hm:hit_start+hit_end', time: 0.5}], /Missing state start|Invalid state duration/],
-        [[{name: 'hm:hit_start', time: 0.5}, {name: 'hm:hit_end', time: 0.5000000001}], /Invalid state duration.*hit/]
+        [[{name: 'hm:trail_start', time: 0.1}, {name: 'hm:trail_start', time: 0.3}, {name: 'hm:trail_end', time: 0.5}], /Duplicate state start.*trail/],
+        [[{name: 'hm:trail_start+trail_end', time: 0.5}], /Missing state start|Invalid state duration/],
+        [[{name: 'hm:trail_start', time: 0.5}, {name: 'hm:trail_end', time: 0.5000000001}], /Invalid state duration.*trail/]
     ]) {
         const h = harness({duration: 1.375});
         h.animations[1].markers = markers;

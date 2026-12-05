@@ -35,7 +35,7 @@ public final class HeavyMetalClient {
     }
 
     @SubscribeEvent
-    public static void onMouseAttack(InputEvent.MouseButton.Post event) {
+    public static void onMouseAttack(InputEvent.MouseButton.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (event.getAction() == InputConstants.PRESS && minecraft.options.keyAttack.matchesMouse(event.getButton()))
             requestAttack();
@@ -63,7 +63,7 @@ public final class HeavyMetalClient {
 
     private static void requestAttack() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.screen != null || !minecraft.mouseHandler.isMouseGrabbed())
+        if (minecraft.screen != null || minecraft.getOverlay() != null || !minecraft.mouseHandler.isMouseGrabbed())
             return;
 
         LocalPlayer player = minecraft.player;

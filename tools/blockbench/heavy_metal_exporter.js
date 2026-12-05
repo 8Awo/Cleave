@@ -204,24 +204,27 @@
     function exportEvents(animation, duration) {
         const commands = [];
         const label = animation.name + ': ';
-        const statePattern = /^(hit|trail)_(start|end)$/;
+        const notifyTypes = new Set(['sound', 'hit']);
+        const statePattern = /^(trail)_(start|end)$/;
+        const legacyHitPattern = /^hit_(start|end)$/;
         for (const marker of animation.markers ?? []) {
             if (typeof marker?.name !== 'string')
                 continue;
             const name = marker.name.trim();
             const prefixed = name.startsWith('hm:');
             const tokens = (prefixed ? name.slice(3) : name).split('+').map(value => value.trim());
-            if (!prefixed && !tokens.some(command => command === 'sound' || statePattern.test(command)))
+            if (!prefixed && !tokens.some(command => notifyTypes.has(command) || statePattern.test(command) || legacyHitPattern.test(command)))
                 continue;
 
             const time = marker.time;
             requireCondition(Number.isFinite(time) && time >= 0 && time <= duration, label + 'Invalid event time.');
 
             for (const command of tokens) {
-                if (command === 'sound') {
-                    commands.push({type: 'sound', action: 'notify', time});
+                if (notifyTypes.has(command)) {
+                    commands.push({type: command, action: 'notify', time});
                     continue;
                 }
+                requireCondition(!legacyHitPattern.test(command), label + command + ' is no longer supported. Use hit instead.');
                 const match = statePattern.exec(command);
                 requireCondition(match, label + 'Unknown event: ' + command);
                 const [, type, action] = match;
@@ -425,7 +428,7 @@
         author: 'HeavyMetal',
         icon: 'movie',
         description: 'Bake weapon, arms, camera, timed events and blade sockets into HeavyMetal viewmodel clips at 60 Hz.',
-        version: '1.3.0',
+        version: '1.4.0',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],

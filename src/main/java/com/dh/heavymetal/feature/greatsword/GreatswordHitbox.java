@@ -11,7 +11,7 @@ import java.util.List;
 
 public final class GreatswordHitbox {
     public static AABB createBox(ServerPlayer player, GreatswordAttack attack) {
-        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+        Vec3 forward = player.getLookAngle();
 
         double halfSize = attack.hitboxSize * 0.5;
         Vec3 center = player.position().add(forward.scale(halfSize));
@@ -28,7 +28,7 @@ public final class GreatswordHitbox {
 
     public static void attack(ServerPlayer player, GreatswordAttack attack) {
         AABB box = createBox(player, attack);
-        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+        Vec3 forward = player.getLookAngle();
         List<LivingEntity> targets = player.level().getEntitiesOfClass(
                 LivingEntity.class,
                 box,
@@ -50,7 +50,7 @@ public final class GreatswordHitbox {
         if (!target.isAlive() || !target.isAttackable() || player.isAlliedTo(target))
             return false;
 
-        Vec3 offset = target.getBoundingBox().getCenter().subtract(player.position());
+        Vec3 offset = target.getBoundingBox().getCenter().subtract(player.getEyePosition());
         if (offset.dot(forward) < 0.0)
             return false;
 
