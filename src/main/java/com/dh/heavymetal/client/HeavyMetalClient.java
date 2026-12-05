@@ -3,12 +3,14 @@ package com.dh.heavymetal.client;
 import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.client.animation.AnimationController;
 import com.dh.heavymetal.client.animation.ViewmodelAnimation;
+import com.dh.heavymetal.client.animation.ViewmodelInertia;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.registry.ModItems;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.neoforged.api.distmarker.Dist;
@@ -21,6 +23,7 @@ import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsE
 public final class HeavyMetalClient {
     private static LocalPlayer controllerPlayer;
     private static AnimationController controller;
+    private static final ViewmodelInertia INERTIA = new ViewmodelInertia();
 
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
@@ -52,7 +55,8 @@ public final class HeavyMetalClient {
             return;
         }
 
-        GreatswordHandRenderer.render(event, player, pose);
+        float roll = INERTIA.getRoll(event.getPartialTick());
+        GreatswordHandRenderer.render(event, player, pose, roll);
     }
 
     @SubscribeEvent
@@ -105,8 +109,11 @@ public final class HeavyMetalClient {
 
         if (controller == null)
             return;
-
         controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround());
+
+        AnimationController.State state = controller.getState();
+        boolean enabled = state != AnimationController.State.ATTACK && state != AnimationController.State.EQUIP;
+        INERTIA.tick(getLateralSpeed(player), enabled);
     }
 
     private static void syncController(LocalPlayer player) {
@@ -141,5 +148,18 @@ public final class HeavyMetalClient {
                 && controller != null
                 && controllerPlayer == player
                 && controller.clips() == ViewmodelAnimation.INSTANCE.getClips();
+    }
+
+    private static float getLateralSpeed(LocalPlayer player) {
+        double dx = player.getX() - player.xo;
+        double dz = player.getZ() - player.zo;
+        if (dx * dx + dz * dz > 1.0)
+            return 0.0F;
+
+        float yaw = player.getYRot() * Mth.DEG_TO_RAD;
+        double rightX = -Mth.cos(yaw);
+        double rightZ = -Mth.sin(yaw);
+
+        return (float) ((dx * rightX + dz * rightZ) * 20.0);
     }
 }

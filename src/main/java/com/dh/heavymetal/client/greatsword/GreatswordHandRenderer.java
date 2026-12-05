@@ -16,22 +16,42 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 public final class GreatswordHandRenderer {
-    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose) {
+    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose, float roll) {
         Vector3f position = pose.position();
         event.setCanceled(true);
 
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
         try {
-            poseStack.translate(position.x, position.y, position.z);
-            poseStack.mulPose(pose.rotation());
-            poseStack.scale(2.0f, 2.0f, 1.0f);
-            Minecraft.getInstance().getItemRenderer().renderStatic(player, player.getMainHandItem(), ItemDisplayContext.NONE, false, poseStack, event.getMultiBufferSource(), player.level(), event.getPackedLight(), OverlayTexture.NO_OVERLAY, player.getId());
+            applyInertia(poseStack, pose, roll);
+            poseStack.pushPose();
+            try {
+                poseStack.translate(position.x, position.y, position.z);
+                poseStack.mulPose(pose.rotation());
+                poseStack.scale(2.0f, 2.0f, 1.0f);
+                Minecraft.getInstance().getItemRenderer().renderStatic(player, player.getMainHandItem(), ItemDisplayContext.NONE, false, poseStack, event.getMultiBufferSource(), player.level(), event.getPackedLight(), OverlayTexture.NO_OVERLAY, player.getId());
+            } finally {
+                poseStack.popPose();
+            }
         } finally {
             poseStack.popPose();
         }
 
         ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.RIGHT, pose.rightArm(), event.getPackedLight());
         ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.LEFT, pose.leftArm(), event.getPackedLight());
+    }
+
+    private static void applyInertia(PoseStack poseStack, ViewmodelAnimation.Pose pose, float roll) {
+        if (Math.abs(roll) < 0.001F || pose.rightArm() == null)
+            return;
+
+        ViewmodelAnimation.ArmPose arm = pose.rightArm();
+        Vector3f pivot = new Vector3f(0.0F, 4.0F / 16.0F, 0.0F)
+                .rotate(arm.rotation())
+                .add(arm.position());
+
+        poseStack.translate(pivot.x, pivot.y, pivot.z);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
+        poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
     }
 }

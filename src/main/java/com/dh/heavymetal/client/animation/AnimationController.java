@@ -7,7 +7,7 @@ public final class AnimationController {
     private static final float SPRINT_SPEED = 5.6F;
 
     private static final double ATTACK_BLEND_TICKS = 8.0;
-    private static final double LOCOMOTION_BLEND_TICKS = 5.0;
+    private static final double LOCOMOTION_BLEND_TICKS = 6.0;
     private static final double SPRINT_BLEND_TICKS = 12.0;
 
     public enum State {
