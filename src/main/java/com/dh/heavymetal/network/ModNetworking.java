@@ -1,11 +1,12 @@
 package com.dh.heavymetal.network;
 
+import com.dh.heavymetal.client.greatsword.GreatswordDebugRenderer;
 import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-public final class ModNetworking {
+public final class  ModNetworking {
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToServer(
@@ -14,6 +15,13 @@ public final class ModNetworking {
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player)
                         GreatswordCombat.requestAttack(player);
+                }
+        );
+        registrar.playToClient(
+                DebugHitboxPayload.TYPE,
+                DebugHitboxPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    GreatswordDebugRenderer.show(payload.box());
                 }
         );
     }

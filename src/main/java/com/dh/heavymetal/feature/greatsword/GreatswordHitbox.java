@@ -1,11 +1,13 @@
 package com.dh.heavymetal.feature.greatsword;
 
+import com.dh.heavymetal.network.DebugHitboxPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
@@ -14,7 +16,7 @@ public final class GreatswordHitbox {
         Vec3 forward = player.getLookAngle();
 
         double halfSize = attack.hitboxSize * 0.5;
-        Vec3 center = player.position().add(forward.scale(halfSize));
+        Vec3 center = player.getEyePosition().add(forward.scale(halfSize));
 
         return new AABB(
                 center.x - halfSize,
@@ -28,6 +30,8 @@ public final class GreatswordHitbox {
 
     public static void attack(ServerPlayer player, GreatswordAttack attack) {
         AABB box = createBox(player, attack);
+        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(box));
+
         Vec3 forward = player.getLookAngle();
         List<LivingEntity> targets = player.level().getEntitiesOfClass(
                 LivingEntity.class,
