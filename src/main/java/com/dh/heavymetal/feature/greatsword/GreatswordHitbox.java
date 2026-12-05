@@ -40,6 +40,7 @@ public final class GreatswordHitbox {
 
         int hitCount = 0;
         for (LivingEntity target : targets) {
+            AABB targetBox = target.getBoundingBox();
             float previousHealth = target.getHealth();
             float previousAbsorption = target.getAbsorptionAmount();
 
@@ -49,8 +50,11 @@ public final class GreatswordHitbox {
 
             boolean healthLost = target.getHealth() < previousHealth;
             boolean absorptionLost = target.getAbsorptionAmount() < previousAbsorption;
-            if (healthLost || absorptionLost)
+            if (healthLost || absorptionLost) {
                 hitCount++;
+
+                GreatswordImpactEffects.spawn(player, targetBox);
+            }
         }
 
         return hitCount;

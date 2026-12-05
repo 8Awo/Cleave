@@ -69,6 +69,7 @@ public final class GreatswordCombatController {
 
     private void onSuccessfulHit(ServerPlayer player, int hitCount) {
         int attackIndex = attack == GreatswordAttack.FIRST ? 1 : 2;
+        GreatswordSounds.playImpact(player, attack);
         PacketDistributor.sendToPlayer(player, new HitFeedbackPayload(attackIndex, hitCount));
     }
 

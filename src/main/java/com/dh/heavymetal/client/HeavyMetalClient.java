@@ -295,9 +295,9 @@ public final class HeavyMetalClient {
         if (!matchingAttack)
             return;
 
-        float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.36f;
-        float pitch = 65.0F * strength;
-        float roll = payload.attackIndex() == 1 ? 25.0f : -25.0f;
+        float strength = 1.0f + Math.min(payload.hitCount() - 1, 3) * 0.36f;
+        float pitch = -300.0f * strength;
+        float roll = payload.attackIndex() == 1 ? 100.0f : -100.0f;
         CAMERA_IMPULSE.trigger(pitch, roll * strength);
     }
 }

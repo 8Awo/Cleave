@@ -18,7 +18,7 @@ public final class GreatswordNotifyHandler {
             return;
 
         if (notify.type().equals("sound"))
-            player.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 0.8F);
+            player.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 0.7f, 0.85f);
     }
 
     public static void onState(AnimationPlayer.WindowSlice slice) {

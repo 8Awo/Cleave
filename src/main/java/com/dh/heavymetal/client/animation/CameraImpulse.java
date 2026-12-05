@@ -1,7 +1,7 @@
 package com.dh.heavymetal.client.animation;
 
 public final class CameraImpulse {
-    private static final double OMEGA = 22.0;
+    private static final double OMEGA = 12.0;
     private static final double DURATION = 0.4;
 
     private long startTime;
