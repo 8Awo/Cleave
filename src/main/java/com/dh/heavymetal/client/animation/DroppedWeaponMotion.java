@@ -5,6 +5,11 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.Vec3;
 
 public final class DroppedWeaponMotion {
+    private static final double TUMBLE_DAMPING = 0.16;
+    private static final double LANDING_DAMPING = 0.45;
+
+    private double tumbleOffset;
+
     private float yaw;
     private float elevation;
 
@@ -28,6 +33,9 @@ public final class DroppedWeaponMotion {
         elevation = wasGrounded ? restingElevation : (float) Math.toDegrees(Math.atan2(velocity.y, horizontal));
 
         previousTime = now;
+
+        double random = ((seed >>> 24) & 0xFFL) / 255.0;
+        tumbleOffset = wasGrounded ? 0.0 : 110.0 + random * 50.0;
     }
 
     public void update(ItemEntity entity, double now, double groundDistance) {
@@ -61,6 +69,9 @@ public final class DroppedWeaponMotion {
         if (!grounded)
             landingTime = Double.NaN;
 
+        double tumbleDamping = TUMBLE_DAMPING + approach * LANDING_DAMPING;
+        tumbleOffset *= Math.exp(-tumbleDamping * dt);
+
         wasGrounded = grounded;
     }
 
@@ -69,7 +80,7 @@ public final class DroppedWeaponMotion {
     }
 
     public float getRotation(double now) {
-        return elevation - 45.0F + getLandingOscillation(now);
+        return elevation - 45.0F + (float) tumbleOffset + getLandingOscillation(now);
     }
 
     private float getLandingOscillation(double now) {

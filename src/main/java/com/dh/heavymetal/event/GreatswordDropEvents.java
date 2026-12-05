@@ -8,9 +8,16 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import com.dh.heavymetal.feature.greatsword.GreatswordLandingEffects;
+import net.minecraft.server.level.ServerLevel;
+
+import java.util.Map;
+import java.util.WeakHashMap;
 
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID)
 public final class GreatswordDropEvents {
+    private static final Map<ItemEntity, Double> FALL_SPEEDS = new WeakHashMap<>();
+
     @SubscribeEvent
     public static void onItemToss(ItemTossEvent event) {
         ItemEntity entity = event.getEntity();
@@ -27,16 +34,39 @@ public final class GreatswordDropEvents {
     }
 
     @SubscribeEvent
-    public static void onItemTick(EntityTickEvent.Post event) {
+    public static void onItemTickPre(EntityTickEvent.Pre event) {
         if (!(event.getEntity() instanceof ItemEntity entity))
             return;
         if (entity.level().isClientSide)
             return;
         if (!entity.getItem().is(ModItems.GREATSWORD.get()))
             return;
+
+        FALL_SPEEDS.remove(entity);
+        if (entity.onGround() || entity.isInWater() || entity.isInLava())
+            return;
+
+        double fallSpeed = -entity.getDeltaMovement().y;
+        if (fallSpeed > 0.12)
+            FALL_SPEEDS.put(entity, fallSpeed);
+    }
+
+    @SubscribeEvent
+    public static void onItemTick(EntityTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ItemEntity entity))
+            return;
+        if (!(entity.level() instanceof ServerLevel level))
+            return;
+
+        Double fallSpeed = FALL_SPEEDS.remove(entity);
+        if (!entity.getItem().is(ModItems.GREATSWORD.get()))
+            return;
         if (!entity.onGround() || entity.isInWater() || entity.isInLava())
             return;
-        if (entity.getDeltaMovement().lengthSqr() < 0.000001)
+
+        if (fallSpeed != null)
+            GreatswordLandingEffects.play(level, entity, fallSpeed);
+        if (entity.getDeltaMovement().lengthSqr() < 0.00001)
             return;
 
         entity.setDeltaMovement(Vec3.ZERO);

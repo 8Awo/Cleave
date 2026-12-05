@@ -23,7 +23,7 @@ public final class DroppedGreatswordRenderer {
     private static final float TIP_X = 0.484375F;
     private static final float TIP_Y = 0.484375F;
 
-    private static final float EMBED_DEPTH = 0.06F;
+    private static final float EMBED_DEPTH = 0.5F;
 
     private static final Map<ItemEntity, DroppedWeaponMotion> MOTIONS = new WeakHashMap<>();
 
