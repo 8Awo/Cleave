@@ -24,4 +24,19 @@ public enum GreatswordAttack {
         this.knockbackAngle = knockbackAngle;
         this.knockbackY = knockbackY;
     }
+
+    private static final int SWING_BEFORE_HIT = 4;
+    private static final int SWING_AFTER_HIT = 2;
+
+    public int getSwingStartTick() {
+        return Math.max(0, hitTick - SWING_BEFORE_HIT);
+    }
+
+    public int getSwingEndTick() {
+        return Math.min(durationTicks - 1, hitTick + SWING_AFTER_HIT);
+    }
+
+    public boolean isSwinging(int elapsed) {
+        return elapsed >= getSwingStartTick() && elapsed <= getSwingEndTick();
+    }
 }

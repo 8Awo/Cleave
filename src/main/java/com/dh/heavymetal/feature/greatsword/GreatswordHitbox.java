@@ -12,9 +12,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.List;
 
 public final class GreatswordHitbox {
-    public static AABB createBox(ServerPlayer player, GreatswordAttack attack) {
-        Vec3 forward = player.getLookAngle();
-
+    public static AABB createBox(ServerPlayer player, GreatswordAttack attack, Vec3 forward) {
         double halfSize = attack.hitboxSize * 0.5;
         Vec3 center = player.getEyePosition().add(forward.scale(halfSize));
 
@@ -28,11 +26,11 @@ public final class GreatswordHitbox {
         );
     }
 
-    public static int attack(ServerPlayer player, GreatswordAttack attack) {
-        AABB box = createBox(player, attack);
-        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(box));
+    public static int attack(ServerPlayer player, GreatswordAttack attack, GreatswordAim aim) {
+        Vec3 forward = aim.direction();
 
-        Vec3 forward = player.getLookAngle();
+        AABB box = createBox(player, attack, forward);
+        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(box));
         List<LivingEntity> targets = player.level().getEntitiesOfClass(LivingEntity.class, box, target -> isValidTarget(player, target, forward));
 
         float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
@@ -42,7 +40,7 @@ public final class GreatswordHitbox {
 
         for (LivingEntity target : targets) {
             AABB targetBox = target.getBoundingBox();
-            if (!GreatswordKnockback.hurt(player, target, attack, damage))
+            if (!GreatswordKnockback.hurt(player, target, attack, damage, aim))
                 continue;
 
             hitCount++;

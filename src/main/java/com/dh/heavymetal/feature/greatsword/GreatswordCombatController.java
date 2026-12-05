@@ -15,9 +15,6 @@ public final class GreatswordCombatController {
     private static final double FOLLOW_THROUGH_MOVEMENT = 0.45;
     private static final double RECOVERY_MOVEMENT = 0.65;
 
-    private static final int SWING_BEFORE_HIT = 4;
-    private static final int SWING_AFTER_HIT = 2;
-
     private enum State {
         IDLE,
         ATTACK,
@@ -26,6 +23,7 @@ public final class GreatswordCombatController {
 
     private State state = State.IDLE;
     private GreatswordAttack attack;
+    private GreatswordAim rotationAnchor;
 
     private int startTick;
     private boolean attackQueued;
@@ -46,11 +44,13 @@ public final class GreatswordCombatController {
         }
 
         int elapsed = player.tickCount - startTick;
+        updateRotationAnchor(player, elapsed);
+
         if (state == State.ATTACK) {
             if (!hitExecuted && elapsed >= attack.hitTick) {
                 hitExecuted = true;
                 if (!cancelled) {
-                    int hitCount = GreatswordHitbox.attack(player, attack);
+                    int hitCount = GreatswordHitbox.attack(player, attack, getAttackAim(player));
                     if (hitCount > 0)
                         onSuccessfulHit(player, hitCount);
                 }
@@ -75,6 +75,23 @@ public final class GreatswordCombatController {
         }
     }
 
+    private GreatswordAim getAttackAim(ServerPlayer player) {
+        if (rotationAnchor == null)
+            return new GreatswordAim(player.getYRot(), player.getXRot());
+
+        return rotationAnchor.clamp(player.getYRot(), player.getXRot());
+    }
+
+    private void updateRotationAnchor(ServerPlayer player, int elapsed) {
+        if (cancelled || state != State.ATTACK || !attack.isSwinging(elapsed)) {
+            rotationAnchor = null;
+            return;
+        }
+
+        if (rotationAnchor == null)
+            rotationAnchor = new GreatswordAim(player.getYRot(), player.getXRot());
+    }
+
     public double getMovementMultiplier(ServerPlayer player) {
         if (state == State.IDLE || cancelled || attack == null)
             return 1.0;
@@ -82,11 +99,9 @@ public final class GreatswordCombatController {
         int elapsed = Math.max(0, player.tickCount - startTick);
         return switch (state) {
             case ATTACK -> {
-                int swingStart = Math.max(0, attack.hitTick - SWING_BEFORE_HIT);
-                int swingEnd = attack.hitTick + SWING_AFTER_HIT;
-                if (elapsed < swingStart)
+                if (elapsed < attack.getSwingStartTick())
                     yield WINDUP_MOVEMENT;
-                if (elapsed <= swingEnd)
+                if (attack.isSwinging(elapsed))
                     yield SWING_MOVEMENT;
 
                 yield FOLLOW_THROUGH_MOVEMENT;
@@ -140,6 +155,7 @@ public final class GreatswordCombatController {
         attackQueued = false;
         hitExecuted = false;
         cancelled = false;
+        rotationAnchor = null;
 
         sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.ATTACK_01 : CombatStatePayload.Phase.ATTACK_02);
     }
@@ -148,6 +164,7 @@ public final class GreatswordCombatController {
         state = State.RECOVERY;
         startTick = player.tickCount;
         attackQueued = false;
+        rotationAnchor = null;
 
         if (!cancelled)
             sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.RECOVERY_01 : CombatStatePayload.Phase.RECOVERY_02);

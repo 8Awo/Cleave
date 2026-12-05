@@ -8,7 +8,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
 public final class GreatswordMovement {
-    private static final ResourceLocation MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "greatsword_movement");
+    public static final ResourceLocation MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "greatsword_movement");
 
     public static void apply(ServerPlayer player, double multiplier) {
         AttributeInstance attribute = player.getAttribute(Attributes.MOVEMENT_SPEED);

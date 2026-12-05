@@ -29,8 +29,8 @@ public final class GreatswordKnockback {
         }
     }
 
-    public static boolean hurt(ServerPlayer player, LivingEntity target, GreatswordAttack attack, float damage) {
-        float yaw = (player.getYRot() + attack.knockbackAngle) * Mth.DEG_TO_RAD;
+    public static boolean hurt(ServerPlayer player, LivingEntity target, GreatswordAttack attack, float damage, GreatswordAim aim) {
+        float yaw = (aim.yaw() + attack.knockbackAngle) * Mth.DEG_TO_RAD;
         Context previous = CONTEXT.get();
         Context context = new Context(target, attack, yaw);
 

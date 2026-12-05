@@ -8,6 +8,9 @@ import com.dh.heavymetal.client.animation.ViewmodelInertia;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
+import com.dh.heavymetal.feature.greatsword.GreatswordAim;
+import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
+import com.dh.heavymetal.feature.greatsword.GreatswordMovement;
 import com.dh.heavymetal.network.AttackRequestPayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import com.dh.heavymetal.registry.ModItems;
@@ -19,6 +22,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -40,6 +47,8 @@ public final class HeavyMetalClient {
 
     private static Phase combatPhase = Phase.IDLE;
     private static int combatPhaseTick;
+
+    private static GreatswordAim rotationAnchor;
 
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
@@ -124,6 +133,35 @@ public final class HeavyMetalClient {
             GreatswordCameraAnimator.applyFov(event, pose);
     }
 
+    public static GreatswordAim getRotationAnchor(LocalPlayer player) {
+        if (player == null || player != combatPlayer
+                || Minecraft.getInstance().level != combatLevel
+                || !player.isAlive() || player.isSpectator()
+                || player.isSleeping() || player.isUsingItem()
+                || !player.getMainHandItem().is(ModItems.GREATSWORD.get())
+                || !player.getOffhandItem().isEmpty()) {
+            rotationAnchor = null;
+            return null;
+        }
+
+        GreatswordAttack attack = switch (combatPhase) {
+            case ATTACK_01 -> GreatswordAttack.FIRST;
+            case ATTACK_02 -> GreatswordAttack.SECOND;
+            default -> null;
+        };
+
+        int elapsed = player.tickCount - combatPhaseTick;
+        if (attack == null || !attack.isSwinging(elapsed)) {
+            rotationAnchor = null;
+            return null;
+        }
+
+        if (rotationAnchor == null)
+            rotationAnchor = new GreatswordAim(player.getYRot(), player.getXRot());
+
+        return rotationAnchor;
+    }
+
     private static boolean canRender(LocalPlayer player) {
         return player != null
                 && player.isAlive()
@@ -157,6 +195,7 @@ public final class HeavyMetalClient {
     public static void onClientTick(ClientTickEvent.Post event) {
         LocalPlayer player = Minecraft.getInstance().player;
         syncController(player);
+        getRotationAnchor(player);
 
         if (controller == null)
             return;
@@ -165,6 +204,39 @@ public final class HeavyMetalClient {
         AnimationController.State state = controller.getState();
         boolean enabled = state != AnimationController.State.ATTACK && state != AnimationController.State.RECOVERY && state != AnimationController.State.EQUIP;
         INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled);
+    }
+
+    @SubscribeEvent
+    public static void onComputeFovModifier(ComputeFovModifierEvent event) {
+        Player player = event.getPlayer();
+        if (player != Minecraft.getInstance().player)
+            return;
+
+        AttributeInstance attribute = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (attribute == null)
+            return;
+
+        AttributeModifier modifier = attribute.getModifier(GreatswordMovement.MODIFIER_ID);
+        if (modifier == null)
+            return;
+
+        double multiplier = 1.0 + modifier.amount();
+        double walkingSpeed = player.getAbilities().getWalkingSpeed();
+        if (multiplier <= 0.0 || walkingSpeed <= 0.0)
+            return;
+
+        double currentSpeed = attribute.getValue();
+        double originalSpeed = currentSpeed / multiplier;
+
+        double currentFactor = (currentSpeed / walkingSpeed + 1.0) * 0.5;
+        double originalFactor = (originalSpeed / walkingSpeed + 1.0) * 0.5;
+
+        float corrected = (float) (event.getFovModifier() * originalFactor / currentFactor);
+        float effectScale = Minecraft.getInstance().options.fovEffectScale().get().floatValue();
+
+        float correction = (corrected - event.getFovModifier()) * effectScale;
+
+        event.setNewFovModifier(event.getNewFovModifier() + correction);
     }
 
     public static void onCombatPhase(Phase phase) {
@@ -176,6 +248,7 @@ public final class HeavyMetalClient {
         if (combatPhase == phase)
             return;
 
+        rotationAnchor = null;
         combatPhase = phase;
         combatPhaseTick = player.tickCount;
         if (controller != null)
@@ -217,6 +290,7 @@ public final class HeavyMetalClient {
         combatPhase = Phase.IDLE;
         combatPhaseTick = 0;
 
+        rotationAnchor = null;
         controller = null;
         controllerPlayer = null;
         INERTIA.reset();

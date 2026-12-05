@@ -4,7 +4,8 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "client.CameraMixin",
-    "client.GameRendererMixin"
+    "client.GameRendererMixin",
+    "client.EntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1
