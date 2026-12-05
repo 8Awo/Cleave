@@ -3,7 +3,6 @@ package com.dh.heavymetal.mixin.client;
 import com.dh.heavymetal.client.HeavyMetalClient;
 import com.dh.heavymetal.client.animation.ViewmodelAnimation;
 import net.minecraft.client.Camera;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;

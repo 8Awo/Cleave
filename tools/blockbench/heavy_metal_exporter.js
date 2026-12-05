@@ -36,7 +36,26 @@
         const camera = cameras[0];
         requireCondition(weapon.mesh && camera.mesh, 'The weapon and camera must have preview meshes.');
         requireCondition(Number.isFinite(camera.fov) && camera.fov >= 1 && camera.fov <= 160, 'fp_camera has an invalid default FOV.');
-        return {weapon, camera, center: findWeaponCenter(weapon)};
+        return {weapon, camera, center: findWeaponCenter(weapon), rightArm: findArm('right_arm'), leftArm: findArm('left_arm')};
+    }
+
+    function findArm(name) {
+        const groups = Group.all.filter(group => group.name === name);
+        requireCondition(groups.length === 1, 'Exactly one group named ' + name + ' is required.');
+        const group = groups[0];
+        requireCondition(group.mesh && finite(group.origin, 3), name + ': invalid group origin or preview mesh.');
+        requireCondition(group.children.length === 1, name + ': expected exactly one direct arm cube.');
+        const cube = group.children[0];
+        requireCondition(cube.type === 'cube' && cube.mesh && cube.export !== false, name + ': expected an exported direct cube.');
+        requireCondition(finite(cube.from, 3) && finite(cube.to, 3), name + ': invalid cube bounds.');
+        requireCondition(!cube.inflate && allNear(cube.rotation, [0, 0, 0]) && allNear(cube.stretch, [1, 1, 1]),
+            name + ': cube rotation, inflation or stretching is not supported. Animate the group instead.');
+
+        const from = new THREE.Vector3().fromArray(cube.from);
+        const to = new THREE.Vector3().fromArray(cube.to);
+        requireCondition(allNear(to.clone().sub(from).toArray(), [4, 12, 4]), name + ': expected a 4 x 12 x 4 arm cube.');
+        const center = from.add(to).multiplyScalar(0.5).sub(new THREE.Vector3().fromArray(group.origin));
+        return {group, cube, center};
     }
 
     function findWeaponCenter(weapon) {
@@ -101,22 +120,30 @@
         return values;
     }
 
+    function relativeGroupPose(group, center, cameraPose, inverseCamera, previousRotation) {
+        const pose = rigidPose(group.mesh, group.name);
+        const position = center.clone().applyMatrix4(group.mesh.matrixWorld)
+            .sub(cameraPose.position).applyQuaternion(inverseCamera).divideScalar(UNITS_PER_BLOCK).toArray();
+        const rotation = quaternionArray(inverseCamera.clone().multiply(pose.rotation), previousRotation);
+        requireCondition(finite(position, 3), group.name + ': invalid position.');
+        return {position, rotation};
+    }
+
     function frameAt(rig, baseCamera, previous) {
-        const weaponPose = rigidPose(rig.weapon.mesh, 'weapon_mesh');
         const cameraPose = rigidPose(rig.camera.mesh, 'fp_camera');
         const inverseCamera = cameraPose.rotation.clone().invert();
         const inverseBase = baseCamera.rotation.clone().invert();
-        const position = rig.center.clone().applyMatrix4(rig.weapon.mesh.matrixWorld)
-            .sub(cameraPose.position).applyQuaternion(inverseCamera).divideScalar(UNITS_PER_BLOCK).toArray();
-        const rotation = quaternionArray(inverseCamera.clone().multiply(weaponPose.rotation), previous?.rotation);
+        const weapon = relativeGroupPose(rig.weapon, rig.center, cameraPose, inverseCamera, previous?.rotation);
+        const rightArm = relativeGroupPose(rig.rightArm.group, rig.rightArm.center, cameraPose, inverseCamera, previous?.rightArm.rotation);
+        const leftArm = relativeGroupPose(rig.leftArm.group, rig.leftArm.center, cameraPose, inverseCamera, previous?.leftArm.rotation);
         const cameraPosition = cameraPose.position.clone().sub(baseCamera.position)
             .applyQuaternion(inverseBase).divideScalar(UNITS_PER_BLOCK).toArray();
         const cameraRotation = quaternionArray(inverseBase.clone().multiply(cameraPose.rotation), previous?.cameraRotation);
         const fov = rig.camera.mesh.fov ?? rig.camera.fov;
         requireCondition(Number.isFinite(fov) && fov >= 1 && fov <= 160, 'fp_camera has an invalid animated FOV.');
-        requireCondition(finite(position, 3) && finite(cameraPosition, 3), 'Invalid position.');
+        requireCondition(finite(cameraPosition, 3), 'fp_camera: invalid position.');
 
-        return {position, rotation, cameraPosition, cameraRotation, cameraFovOffset: fov - baseCamera.fov};
+        return {...weapon, cameraPosition, cameraRotation, cameraFovOffset: fov - baseCamera.fov, rightArm, leftArm};
     }
 
     function validateClips(animations) {
@@ -165,7 +192,11 @@
             Animator.showDefaultPose(true);
             Canvas.scene.updateMatrixWorld(true);
             const baseCamera = {...rigidPose(rig.camera.mesh, 'fp_camera default pose'), fov: rig.camera.fov};
-            const cubeMatrices = rig.weapon.children.map(cube => [cube.mesh, cube.mesh.matrix.clone()]);
+            const cubeMatrices = [
+                ...rig.weapon.children.map(cube => [rig.weapon.name, cube]),
+                [rig.rightArm.group.name, rig.rightArm.cube],
+                [rig.leftArm.group.name, rig.leftArm.cube]
+            ].map(([name, cube]) => [name, cube.mesh, cube.mesh.matrix.clone()]);
 
             for (const {animation, name, duration} of clips) {
                 Animation.selected = animation;
@@ -179,8 +210,8 @@
                         for (const camera of cameras)
                             camera.mesh.fov = camera.fov;
                         Animator.stackAnimations([animation], false, {}, {effects: false});
-                        for (const [mesh, matrix] of cubeMatrices) {
-                            requireCondition(allNear(mesh.matrix.elements, matrix.elements), 'Independent cube animation is not supported by the rigid weapon renderer.');
+                        for (const [name, mesh, matrix] of cubeMatrices) {
+                            requireCondition(allNear(mesh.matrix.elements, matrix.elements), name + ': Independent cube animation is not supported. Animate the group instead.');
                         }
                         frames.push(frameAt(rig, baseCamera, frames[frames.length - 1]));
                     } catch (error) {
@@ -288,8 +319,8 @@
         title: 'HeavyMetal Animation Exporter',
         author: 'HeavyMetal',
         icon: 'movie',
-        description: 'Bake weapon and Cameras transforms into HeavyMetal viewmodel clips at 60 Hz.',
-        version: '1.0.0',
+        description: 'Bake weapon, both arms and Cameras transforms into HeavyMetal viewmodel clips at 60 Hz.',
+        version: '1.1.0',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],

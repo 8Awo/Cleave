@@ -749,6 +749,19 @@
       ]
     }
   ],
+  "arms": {
+    "right_arm": {
+      "origin": [6.5, -11.5, 1],
+      "from": [4.5, -21.5, -1],
+      "to": [8.5, -9.5, 3]
+    },
+    "left_arm": {
+      "origin": [6.5, -15.7426, 1],
+      "from": [4.5, -25.7426, -1],
+      "to": [8.5, -13.7426, 3]
+    }
+  },
+  "armsSource": "backup_5.12.26_17.28_greatsword_viewm.bbmodel",
   "camera": {
     "position": [
       6.5,

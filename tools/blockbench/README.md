@@ -1,6 +1,6 @@
 # HeavyMetal Animation Exporter
 
-HeavyMetal의 대검 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. Java 코드나 별도의 콘솔 스크립트를 수정할 필요가 없습니다.
+HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.1.0에서는 양팔 트랙을 추가했습니다.
 
 ## 설치 및 사용
 
@@ -12,6 +12,8 @@ HeavyMetal의 대검 1인칭 애니메이션을 Blockbench에서 JSON으로 내�
 6. 애니메이션을 선택합니다. 현재 선택한 애니메이션이 기본값입니다. **All animations (ZIP)**를 선택하면 모든 클립을 개별 JSON으로 묶어 저장합니다.
 7. `idle.json`, `attack_01.json`을 다음 폴더에 배치합니다. ZIP을 선택했다면 압축을 풀고 해당 JSON 파일들을 복사합니다.
 
+이전 버전을 같은 파일에서 불러왔다면 Plugins 창에서 플러그인을 Reload하면 됩니다. 다른 위치의 복사본을 사용 중이라면 이 폴더의 최신 파일을 선택하세요.
+
 ```text
 src/main/resources/assets/heavy_metal/animations/greatsword/
 ```
@@ -22,11 +24,14 @@ src/main/resources/assets/heavy_metal/animations/greatsword/
 
 - `weapon_mesh`: 실제 검의 Extrude 큐브를 직접 포함하는 하나의 그룹입니다. 상위 `weapon`이나 `root` 그룹의 애니메이션도 포함됩니다.
 - `fp_camera`: Cameras 플러그인에서 생성한 하나의 Camera 요소입니다. 카메라나 부모가 움직이는 경우에도 최종 자세를 사용합니다.
+- `right_arm`, `left_arm`: 각각 4×12×4의 회전하지 않은 큐브 하나를 직접 포함하는 그룹입니다. 큐브가 아닌 그룹에 애니메이션을 적용하세요. 피벗과 무관하게 큐브 중심의 위치 및 최종 회전을 내보냅니다.
 - 검은 바닐라의 `item/generated` 모델을 런타임에서 2배 크기로 렌더링하는 현재 구조에 맞춰 32×32 UV 캔버스를 사용합니다. 각 큐브의 south UV가 실제 형상과 1:1로 대응해야 합니다.
 - 직접 큐브의 개별 회전, 늘림, 팽창, 불일치하는 UV 중심 또는 애니메이션 스케일/전단/반사는 지원하지 않습니다. 잘못된 모델을 조용히 내보내지 않고 오류를 표시합니다.
 - 애니메이션 이름은 소문자 영문, 숫자, `_`, `-`, `.`로 구성합니다. 동일한 파일 이름은 일괄 내보낼 수 없습니다.
 
 실제 저장된 리그의 2026-12-05 백업(`backup_5.12.26_16.15_greatsword_viewm.bbmodel`)을 확인했습니다. 32개 검 큐브가 모두 텍스처 중심 `[16, 0, 2]`를 가리킵니다. `weapon_mesh.origin`은 `[6.5, -9.5, 1]`이므로 그룹 로컬 중심은 `[9.5, 9.5, 1]`입니다. 프로젝트 전체 UV 해상도가 16×16이지만 실제 텍스처 UV 해상도는 32×32입니다.
+
+같은 리그의 최신 17:28 백업에서는 양팔 모두 4×12×4 큐브이며, 각 그룹 기준 로컬 큐브 중심은 `[0, -4, 0]`임을 확인했습니다.
 
 런타임의 아이템 두께(2 모델 단위)와 백업의 Extrude 두께(1 모델 단위)는 차이가 있습니다. 중심과 회전 계산은 대응하지만 형상 두께까지 동일하게 만드는 기능은 아닙니다.
 
@@ -41,7 +46,15 @@ src/main/resources/assets/heavy_metal/animations/greatsword/
       "rotation": [0, 0, 0, 1],
       "cameraPosition": [0, 0, 0],
       "cameraRotation": [0, 0, 0, 1],
-      "cameraFovOffset": 0
+      "cameraFovOffset": 0,
+      "rightArm": {
+        "position": [0.5, -0.6, -0.8],
+        "rotation": [0, 0, 0, 1]
+      },
+      "leftArm": {
+        "position": [-0.2, -0.6, -0.8],
+        "rotation": [0, 0, 0, 1]
+      }
     }
   ]
 }
@@ -55,27 +68,29 @@ src/main/resources/assets/heavy_metal/animations/greatsword/
 | `cameraPosition` | Edit 기본 카메라의 로컬 좌표계에서 이동한 양, 블록 단위 |
 | `cameraRotation` | Edit 기본 카메라로부터의 상대 회전, quaternion XYZW |
 | `cameraFovOffset` | 애니메이션 FOV − 기본 FOV, 도 단위 |
+| `rightArm` | 현재 카메라 기준 오른팔 큐브 중심 위치 및 최종 회전 (XYZ, XYZW) |
+| `leftArm` | 현재 카메라 기준 왼팔 큐브 중심 위치 및 최종 회전 (XYZ, XYZW) |
 
-Blockbench의 카메라 로컬 좌표는 +X 오른쪽, +Y 위쪽, -Z 전방입니다. 모델 단위 16을 1블록으로 변환합니다. 이 좌표는 무기를 직접 렌더링하는 HeavyMetal의 뷰 공간 규약과 맞으므로 검의 고정 Z 45°를 별도로 더하지 않습니다. 향후 월드 카메라에 적용할 때 필요한 Minecraft 내부 카메라 축 변환은 런타임에서 수행해야 합니다.
+Blockbench와 NeoForge 1.21.1 카메라의 로컬 좌표는 모두 +X 오른쪽, +Y 위쪽, -Z 전방입니다. 모델 단위 16을 1블록으로 변환합니다. 검의 고정 Z 45°와 부모 그룹의 변환은 이미 반영되므로 무기나 팔에 해당 회전을 다시 곱하지 않습니다. 카메라 오프셋에도 추가적인 X/Z 부호 반전이나 Y축 180° 회전을 적용하지 않습니다. 팔은 1배 크기로 렌더링하는 것을 전제로 합니다.
 
 정확한 길이와 균등한 시간 간격을 보장하려고 `ceil(duration * 60)`개 구간의 시작과 끝을 모두 샘플링합니다. 3초는 181프레임, 2초는 121프레임입니다. 0초 정적 클립은 1프레임입니다. 길이가 1/60초 배수가 아닐 때도 샘플 간격은 1/60초 이하로 유지됩니다.
 
 Blockbench가 계산한 보간 및 최종 그룹 행렬을 사용하며, 한 번에 한 애니메이션만 계산하므로 다른 재생 중인 애니메이션이 섞이지 않습니다. 카메라 FOV는 매 프레임 기본값을 복원하고 현재 키프레임 결과를 읽습니다. 기존 타임라인 시간, 재생 여부, 애니메이션 선택 및 씬 자세를 베이크 전 상태로 복원합니다.
 
-현재 JSON 포맷은 무기의 단일 강체 변환과 카메라 트랙에 한정합니다. 팔 모델, 애니메이션 컨트롤러 간 전환, 사운드/파티클, 크기 애니메이션, 벽 충돌은 내보내지 않습니다. 실제 시간이나 외부 상태에 의존하는 Molang 표현식은 완전히 재현되지 않을 수 있습니다.
+현재 JSON 포맷은 무기와 양팔의 강체 변환 및 카메라 트랙에 한정합니다. 팔 텍스처와 실제 모델은 Minecraft에서 렌더링하며, 애니메이션 컨트롤러 간 전환, 사운드/파티클, 크기 애니메이션, 벽 충돌은 내보내지 않습니다. 실제 시간이나 외부 상태에 의존하는 Molang 표현식은 완전히 재현되지 않을 수 있습니다.
 
 ## 현재 런타임 호환성
 
-[HeavyMetal 6c7ae40](https://github.com/zinkaive/HeavyMetal/tree/6c7ae40eae9f737baf7cdeed5201b2685f4ed9b0)의 `ViewmodelAnimation.Frame`은 현재 `position`, `rotation`만 읽습니다. Gson은 추가 카메라 필드를 무시하므로 기존 무기 애니메이션을 읽는 JSON 규약은 유지됩니다.
+[HeavyMetal b7c1f86](https://github.com/zinkaive/HeavyMetal/tree/b7c1f868255d94e1a9c0b277e5b56508af027123)의 `ViewmodelAnimation.Frame`은 무기와 카메라 필드를 읽습니다. `GreatswordCameraAnimator`와 `CameraMixin`이 현재 상대 회전과 위치를 그대로 사용하는 것을 확인했습니다.
 
-**카메라 데이터도 파일에 포함되지만 현재 Java 런타임에서는 재생되지 않습니다.** 실제 월드 카메라의 위치, 회전, FOV를 애니메이팅하려면 이전 대화의 카메라 확장을 런타임에 구현해야 합니다. 그때 `GreatswordHandRenderer`에 카메라 상대 무기 회전을 한 번 더 적용하지 마세요.
+**양팔 트랙은 6강의 `ArmFrame` 형식에 맞춰 내보냅니다.** 현재 작업 중인 로컬 Java 코드의 `ArmFrame(float[] position, float[] rotation)`과도 이름 및 배열 규약이 일치합니다. 실제 팔의 재생과 렌더링은 Java 쪽에서 별도로 연결해야 합니다. 기존 무기와 카메라 데이터 형식은 그대로 유지됩니다.
 
 ## 검증
 
 - 설치된 Blockbench 5.2.3 및 Cameras 1.2.2 소스를 확인했습니다.
 - [Blockbench 플러그인 공식 안내](https://blockbench.net/wiki/docs/plugin/), [Blockbench 5.2.4 소스](https://github.com/JannisX11/blockbench/tree/a9603c8f144de07ef2fad03102fe0ef648ff014e), [Cameras 1.2.2 소스](https://github.com/JannisX11/blockbench-plugins/blob/3996b957c6c91725fb8a11bcd26161bc3f43632a/plugins/cameras.js)를 검토했습니다.
-- 실제 리그의 UV 자료와 설치된 Blockbench의 THREE 및 JSZip으로 Node.js에서 내보내기 동작, 행렬 및 quaternion, FOV, ZIP, 유효성 검사, 상태 복원을 검증합니다.
-- 현재 프로젝트에서 컴파일된 `ViewmodelAnimation.Clip`과 `Frame`에 Gson 2.10.1로 카메라 필드가 포함된 예시 JSON을 역직렬화하여 기존 무기 데이터가 읽히는 것을 확인했습니다.
+- 실제 리그의 UV 및 팔 큐브 자료와 설치된 Blockbench의 THREE 및 JSZip으로 Node.js에서 내보내기 동작, 행렬 및 quaternion, FOV, ZIP, 유효성 검사, 상태 복원을 검증합니다.
+- 1.1.0의 자동 테스트는 양팔의 독립적인 회전, 카메라 상대 중심, 비정상적인 팔 리그 검출을 포함합니다.
 - **Blockbench UI에서 실제 설치하거나 내보내기를 실행하지 않았으며 Minecraft도 실행하지 않았습니다.** 자동 테스트의 편집기 API 부분은 테스트 더블입니다.
 
 재현하려면 이 폴더에서 다음 명령을 실행합니다. 테스트에는 Blockbench Desktop의 `resources/app.asar`와 Node.js가 필요합니다. 기본 설치 경로와 다르면 `BLOCKBENCH_ASAR` 환경 변수에 실제 경로를 지정하세요. 플러그인 자체를 설치할 때 npm이나 Node.js는 별도로 필요하지 않습니다.

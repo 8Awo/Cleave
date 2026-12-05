@@ -50,7 +50,7 @@ function near(actual, expected, tolerance = 1e-7) {
     actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < tolerance, value + ' != ' + expected[i]));
 }
 
-function harness({duration = 0.021, badSample = false, scale = false, duplicate = false, cameraMissing = false, cameraAngle = Math.PI / 2} = {}) {
+function harness({duration = 0.021, badSample = false, scale = false, duplicate = false, cameraMissing = false, cameraAngle = Math.PI / 2, armMissing = false, armCubeAnimation = false, armScale = false} = {}) {
     const scene = new THREE.Object3D();
     const parent = new THREE.Object3D();
     const weaponMesh = new THREE.Object3D();
@@ -69,7 +69,19 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
     });
     const weapon = {name: 'weapon_mesh', origin: fixture.weapon.origin, mesh: weaponMesh, children: cubes};
     const group = {name: 'weapon', mesh: parent};
-    const nodes = [group, weapon, camera, ...cubes];
+    const armGroups = Object.entries(fixture.arms).map(([name, data]) => {
+        const mesh = new THREE.Object3D();
+        parent.add(mesh);
+        mesh.position.fromArray(data.origin).sub(new THREE.Vector3().fromArray(fixture.weapon.origin));
+        const cubeMesh = new THREE.Object3D();
+        mesh.add(cubeMesh);
+        return {name, origin: data.origin, mesh, children: [{name: 'arm_cube', type: 'cube', mesh: cubeMesh,
+            from: [...data.from], to: [...data.to], rotation: [0, 0, 0], inflate: 0, stretch: [1, 1, 1]}]};
+    });
+    const armCubes = armGroups.flatMap(arm => arm.children);
+    const groups = [group, weapon, ...armGroups.filter(arm => !armMissing || arm.name !== 'left_arm')];
+    const elements = [...(cameraMissing ? [] : [camera]), ...cubes, ...armCubes];
+    const nodes = [group, weapon, camera, ...cubes, ...armGroups, ...armCubes];
     for (const node of nodes) {
         node.mesh.fix_position = node.mesh.position.clone();
         node.mesh.fix_rotation = node.mesh.rotation.clone();
@@ -102,6 +114,10 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
                 cameraMesh.position.x += 16 * p;
                 cameraMesh.rotation.z = cameraAngle * p;
                 cameraMesh.fov = 70 + 5 * p;
+                armGroups[0].mesh.rotation.z = Math.PI / 2 * p;
+                armGroups[1].mesh.rotation.x = Math.PI / 4 * p;
+                if (armCubeAnimation && p > 0) armCubes[0].mesh.position.x = 1;
+                if (armScale && p > 0) armGroups[1].mesh.scale.y = 2;
                 if (scale && p > 0) weaponMesh.scale.set(2, 1, 1);
                 if (badSample && p > 0) cameraMesh.position.x = NaN;
             }
@@ -118,7 +134,7 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
         Action: class {constructor(id, cfg) {action = this; Object.assign(this, cfg);} delete() {}},
         MenuBar: {addAction() {}}, Dialog: class {constructor(idOrOptions, options) {dialog = options || idOrOptions;} show() {}},
         Blockbench: {export(options) {output.push(options);}, showMessageBox(options) {messages.push(options.message);}, showQuickMessage() {}},
-        Group: {all: [group, weapon]}, Outliner: {elements: cameraMissing ? cubes : [camera, ...cubes]}, OutlinerElement: {types: {camera: function CameraElement() {}}},
+        Group: {all: groups}, Outliner: {elements}, OutlinerElement: {types: {camera: function CameraElement() {}}},
         Animation: animation, Animator: animator, Timeline: timeline, Canvas: {scene}
     };
     vm.runInNewContext(fs.readFileSync(path.join(root, 'heavy_metal_exporter.js'), 'utf8'), sandbox);
@@ -129,7 +145,7 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
         for (let i = 0; i < 100 && !output.length && !messages.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
         return {output, messages};
     }
-    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes};
+    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes, armGroups, armCubes};
 }
 
 test('uniform endpoints, center position, and independent camera transforms', async () => {
@@ -161,6 +177,24 @@ test('uniform endpoints, center position, and independent camera transforms', as
     assert.deepEqual(h.animator._last_values.position, [1, 2, 3]);
 });
 
+test('both arms use their cube centers and independently animated group rotations in camera space', async () => {
+    const h = harness();
+    const {output, messages} = await h.run();
+    assert.deepEqual(messages, []);
+    const {frames} = JSON.parse(output[0].content);
+    near(frames[0].rightArm.position, [0, -6 / 16, 0]);
+    near(frames[0].leftArm.position, [0, -10.2426 / 16, 0]);
+    near(frames[0].rightArm.rotation, [0, 0, 0, 1]);
+    near(frames[0].leftArm.rotation, [0, 0, 0, 1]);
+    near(frames[2].rightArm.position, [-2 / 16, -4 / 16, -1]);
+    near(frames[2].rightArm.rotation, [0, 0, 0, 1]);
+    near(frames[2].leftArm.position, [(-6.2426 - 2 * Math.SQRT2) / 16, 0, (-16 - 2 * Math.SQRT2) / 16]);
+    near(frames[2].leftArm.rotation, [Math.sin(Math.PI / 8) * Math.SQRT1_2, -Math.sin(Math.PI / 8) * Math.SQRT1_2,
+        -Math.cos(Math.PI / 8) * Math.SQRT1_2, Math.cos(Math.PI / 8) * Math.SQRT1_2]);
+    near(h.armGroups[0].mesh.rotation.toArray().slice(0, 3), [0, 0, 0]);
+    near(h.armGroups[1].mesh.rotation.toArray().slice(0, 3), [0, 0, 0]);
+});
+
 test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV', async () => {
     const h = harness({duration: 2});
     h.animations.reverse();
@@ -176,6 +210,12 @@ test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV
     assert.equal(idle.frames[0].cameraFovOffset, 0);
     const attack = JSON.parse(await zip.file('attack_01.json').async('string'));
     assert.equal(attack.frames.length, 121);
+    for (const clip of [idle, attack])
+        for (const frame of clip.frames)
+            for (const arm of [frame.rightArm, frame.leftArm]) {
+                assert.equal(arm.position.length, 3);
+                assert.equal(arm.rotation.length, 4);
+            }
 });
 
 test('invalid sampled transforms, duplicate names, and missing camera do not export partial files', async () => {
@@ -208,18 +248,39 @@ test('UV disagreement must not silently export a wrong visual center', async () 
     assert.match(messages[0], /inconsistent texture center/);
 });
 
+test('arm rig validation rejects missing, malformed, scaled, or independently animated cubes', async () => {
+    for (const [options, modify, expected] of [
+        [{armMissing: true}, () => {}, /left_arm/],
+        [{}, h => h.armCubes[0].to[0] += 1, /right_arm.*4.*12.*4/],
+        [{}, h => h.armCubes[0].rotation[2] = 5, /right_arm.*rotation/],
+        [{armCubeAnimation: true}, () => {}, /right_arm.*Independent cube animation/i],
+        [{armScale: true}, () => {}, /left_arm.*animated scale/]
+    ]) {
+        const h = harness(options);
+        modify(h);
+        const {output, messages} = await h.run('all');
+        assert.equal(output.length, 0);
+        assert.equal(messages.length, 1);
+        assert.match(messages[0], expected);
+        assert.equal(h.timeline.time, 0.4);
+        near(h.armCubes[0].mesh.position.toArray(), [0, 0, 0]);
+        near(h.armGroups[1].mesh.scale.toArray(), [1, 1, 1]);
+    }
+});
+
 test('quaternions keep adjacent samples on the same hemisphere through a full turn', async () => {
     const h = harness({duration: 3, cameraAngle: 2 * Math.PI});
     const {output, messages} = await h.run();
     assert.deepEqual(messages, []);
     const clip = JSON.parse(output[0].content);
     assert.equal(clip.frames.length, 181);
-    for (const field of ['rotation', 'cameraRotation']) {
+    for (const rotations of [clip.frames.map(frame => frame.rotation), clip.frames.map(frame => frame.cameraRotation),
+        clip.frames.map(frame => frame.rightArm.rotation), clip.frames.map(frame => frame.leftArm.rotation)]) {
         for (let i = 0; i < clip.frames.length; i++) {
-            const q = clip.frames[i][field];
+            const q = rotations[i];
             assert.ok(Math.abs(q.reduce((sum, value) => sum + value * value, 0) - 1) < 1e-7);
             if (i > 0)
-                assert.ok(q.reduce((dot, value, j) => dot + value * clip.frames[i - 1][field][j], 0) >= 0);
+                assert.ok(q.reduce((dot, value, j) => dot + value * rotations[i - 1][j], 0) >= 0);
         }
     }
 });

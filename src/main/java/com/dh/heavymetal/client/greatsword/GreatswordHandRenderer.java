@@ -1,6 +1,7 @@
 package com.dh.heavymetal.client.greatsword;
 
 import com.dh.heavymetal.client.animation.ViewmodelAnimation;
+import com.dh.heavymetal.client.animation.ViewmodelArmRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -15,45 +16,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 public final class GreatswordHandRenderer {
-    private static LocalPlayer attackPlayer;
-    private static int attackStartTick;
-
-    public static void startAttack(LocalPlayer player) {
-        ViewmodelAnimation.Clips clips = ViewmodelAnimation.INSTANCE.getClips();
-        if (clips == null)
-            return;
-        if (attackPlayer == player && (player.tickCount - attackStartTick / 20.0f < clips.attack().duration()))
-            return;
-
-        attackPlayer = player;
-        attackStartTick = player.tickCount;
-    }
-
-    public static void reset() {
-        attackPlayer = null;
-    }
-
-    public static ViewmodelAnimation.Pose getPose(LocalPlayer player, float partialTick, ViewmodelAnimation.Clips clips) {
-        if (attackPlayer == player) {
-            float time = (player.tickCount - attackStartTick + partialTick) / 20.0f;
-            if (time < clips.attack().duration())
-                return clips.attack().sample(time);
-
-            reset();
-        }
-
-        float duration = clips.idle().duration();
-        float time = duration > 0.0f ? ((player.tickCount + partialTick) / 20.0f) % duration : 0.0f;
-
-        return clips.idle().sample(time);
-    }
-
-    public static void render(RenderHandEvent event, LocalPlayer player) {
-        ViewmodelAnimation.Clips clips = ViewmodelAnimation.INSTANCE.getClips();
-        if (clips == null)
-            return;
-
-        ViewmodelAnimation.Pose pose = getPose(player, event.getPartialTick(), clips);
+    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose) {
         Vector3f position = pose.position();
         event.setCanceled(true);
 
@@ -67,5 +30,8 @@ public final class GreatswordHandRenderer {
         } finally {
             poseStack.popPose();
         }
+
+        ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.RIGHT, pose.rightArm(), event.getPackedLight());
+        ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.LEFT, pose.leftArm(), event.getPackedLight());
     }
 }

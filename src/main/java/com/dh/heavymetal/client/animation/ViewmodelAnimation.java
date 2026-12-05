@@ -22,8 +22,35 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     private Clips clips;
 
-    public record Frame(float[] position, float[] rotation, float[] cameraPosition, float[] cameraRotation, float cameraFovOffset) {};
-    public record Pose(Vector3f position, Quaternionf rotation, Vector3f cameraPosition, Quaternionf cameraRotation, float cameraFovOffset) {};
+    public record Frame(float[] position, float[] rotation, float[] cameraPosition, float[] cameraRotation, float cameraFovOffset, ArmFrame rightArm, ArmFrame leftArm) {};
+    public record Pose(Vector3f position, Quaternionf rotation, Vector3f cameraPosition, Quaternionf cameraRotation, float cameraFovOffset, ArmPose rightArm, ArmPose leftArm) {
+        public static Pose blend(Pose a, Pose b, float alpha) {
+            alpha = Mth.clamp(alpha, 0.0f, 1.0f);
+            return new Pose(
+                    new Vector3f(a.position()).lerp(b.position(), alpha),
+                    new Quaternionf(a.rotation()).slerp(b.rotation(), alpha).normalize(),
+                    new Vector3f(a.cameraPosition()).lerp(b.cameraPosition(), alpha),
+                    new Quaternionf(a.cameraRotation()).slerp(b.cameraRotation(), alpha).normalize(),
+                    Mth.lerp(alpha, a.cameraFovOffset(), b.cameraFovOffset()),
+                    blendArm(a.rightArm(), b.rightArm(), alpha),
+                    blendArm(a.leftArm(), b.leftArm(), alpha)
+            );
+        }
+
+        private static ArmPose blendArm(ArmPose a, ArmPose b, float alpha) {
+            if (a == null)
+                return b;
+            if (b == null)
+                return a;
+            return new ArmPose(
+                    new Vector3f(a.position()).lerp(b.position(), alpha),
+                    new Quaternionf(a.rotation()).slerp(b.rotation(), alpha).normalize()
+            );
+        }
+    };
+
+    public record ArmFrame(float[] position, float[] rotation) {};
+    public record ArmPose(Vector3f position, Quaternionf rotation) {};
     public record Clips(Clip idle, Clip attack) {};
     public record Clip(float duration, Frame[] frames) {
         public Pose sample(float time) {
@@ -44,7 +71,20 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
             Quaternionf cameraRotation = toQuaternion(a.cameraRotation()).slerp(toQuaternion(b.cameraRotation()), alpha);
             float cameraFovOffset = Mth.lerp(alpha, a.cameraFovOffset(), b.cameraFovOffset());
 
-            return new Pose(position, rotation, cameraPosition, cameraRotation, cameraFovOffset);
+            ArmPose rightArm = sampleArm(a.rightArm(), b.rightArm(), alpha);
+            ArmPose leftArm = sampleArm(a.leftArm(), b.leftArm(), alpha);
+
+            return new Pose(position, rotation, cameraPosition, cameraRotation, cameraFovOffset, rightArm, leftArm);
+        }
+
+        private static ArmPose sampleArm(ArmFrame first, ArmFrame second, float alpha) {
+            if (first == null || second == null)
+                return null;
+
+            Vector3f position = toVector(first.position()).lerp(toVector(second.position()), alpha);
+            Quaternionf rotation = toQuaternion(first.rotation()).slerp(toQuaternion(second.rotation()), alpha);
+
+            return new ArmPose(position, rotation);
         }
 
         private static Vector3f toVector(float[] value) {
