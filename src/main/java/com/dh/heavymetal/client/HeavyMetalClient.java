@@ -7,6 +7,7 @@ import com.dh.heavymetal.client.animation.ViewmodelInertia;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
+import com.dh.heavymetal.network.AttackRequestPayload;
 import com.dh.heavymetal.registry.ModItems;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
@@ -20,6 +21,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID, value = Dist.CLIENT)
 public final class HeavyMetalClient {
@@ -46,15 +48,36 @@ public final class HeavyMetalClient {
             requestAttack();
     }
 
+    @SubscribeEvent
+    public static void onVanillaAttack(InputEvent.InteractionKeyMappingTriggered event) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || !event.isAttack())
+            return;
+
+        if (!player.getMainHandItem().is(ModItems.GREATSWORD.get()))
+            return;
+
+        event.setSwingHand(false);
+        event.setCanceled(true);
+    }
+
     private static void requestAttack() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen != null || !minecraft.mouseHandler.isMouseGrabbed())
             return;
 
         LocalPlayer player = minecraft.player;
+        if (player == null || !player.isAlive() || player.isSpectator() || player.isSleeping()
+                || player.isUsingItem() || !player.getMainHandItem().is(ModItems.GREATSWORD.get())
+                || !player.getOffhandItem().isEmpty())
+            return;
+
         syncController(player);
+
         if (controller != null)
             controller.requestAttack(player.tickCount);
+
+        PacketDistributor.sendToServer(AttackRequestPayload.INSTANCE);
     }
 
     @SubscribeEvent

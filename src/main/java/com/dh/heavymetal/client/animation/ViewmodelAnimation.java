@@ -19,8 +19,8 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
     private static final Gson GSON = new Gson();
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    private static final Set<String> NOTIFY_TYPES = Set.of("sound");
-    private static final Set<String> STATE_TYPES = Set.of("hit", "trail");
+    private static final Set<String> NOTIFY_TYPES = Set.of("sound", "hit");
+    private static final Set<String> STATE_TYPES = Set.of("trail");
 
     public static final ViewmodelAnimation INSTANCE = new ViewmodelAnimation();
 

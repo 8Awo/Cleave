@@ -1,0 +1,49 @@
+package com.dh.heavymetal.feature.greatsword;
+
+import com.dh.heavymetal.registry.ModItems;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+
+import java.util.HashMap;
+import java.util.Map;
+
+public final class GreatswordCombat {
+    private static final Map<ServerPlayer, GreatswordCombatController> CONTROLLERS = new HashMap<>();
+
+    public static boolean canAttack(ServerPlayer player) {
+        return player.isAlive()
+                && !player.isSpectator()
+                && !player.isSleeping()
+                && !player.isUsingItem()
+                && player.getMainHandItem().is(ModItems.GREATSWORD.get())
+                && player.getOffhandItem().isEmpty();
+    }
+
+    public static void requestAttack(ServerPlayer player) {
+        if (!canAttack(player))
+            return;
+
+        GreatswordCombatController controller = CONTROLLERS.computeIfAbsent(
+                player, ignored -> new GreatswordCombatController()
+        );
+
+        controller.tick(player);
+        controller.requestAttack(player);
+    }
+
+    public static void tick(ServerPlayer player) {
+        GreatswordCombatController controller = CONTROLLERS.get(player);
+
+        if (controller == null)
+            return;
+
+        controller.tick(player);
+
+        if (controller.isIdle())
+            CONTROLLERS.remove(player);
+    }
+
+    public static void clear(Player player) {
+        CONTROLLERS.remove(player);
+    }
+}

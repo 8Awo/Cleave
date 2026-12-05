@@ -1,0 +1,20 @@
+package com.dh.heavymetal.network;
+
+import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+public final class ModNetworking {
+    public static void register(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar("1");
+        registrar.playToServer(
+                AttackRequestPayload.TYPE,
+                AttackRequestPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player)
+                        GreatswordCombat.requestAttack(player);
+                }
+        );
+    }
+}
