@@ -2,6 +2,7 @@ package com.dh.heavymetal.client;
 
 import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.client.animation.AnimationController;
+import com.dh.heavymetal.client.animation.CameraImpulse;
 import com.dh.heavymetal.client.animation.ViewmodelAnimation;
 import com.dh.heavymetal.client.animation.ViewmodelInertia;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
@@ -32,6 +33,7 @@ public final class HeavyMetalClient {
     private static LocalPlayer controllerPlayer;
     private static AnimationController controller;
     private static final ViewmodelInertia INERTIA = new ViewmodelInertia();
+    private static final CameraImpulse CAMERA_IMPULSE = new CameraImpulse();
 
     private static LocalPlayer combatPlayer;
     private static ClientLevel combatLevel;
@@ -112,7 +114,7 @@ public final class HeavyMetalClient {
     public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         ViewmodelAnimation.Pose pose = getCameraPose(event.getCamera(), (float) event.getPartialTick());
         if (pose != null)
-            GreatswordCameraAnimator.applyRotation(event, pose);
+            GreatswordCameraAnimator.applyRotation(event, pose, CAMERA_IMPULSE.sample());
     }
 
     @SubscribeEvent
@@ -200,6 +202,7 @@ public final class HeavyMetalClient {
             }
 
             INERTIA.reset();
+            CAMERA_IMPULSE.reset();
         }
     }
 
@@ -217,6 +220,7 @@ public final class HeavyMetalClient {
         controller = null;
         controllerPlayer = null;
         INERTIA.reset();
+        CAMERA_IMPULSE.reset();
     }
 
     private static float getHorizontalSpeed(LocalPlayer player) {
@@ -291,6 +295,9 @@ public final class HeavyMetalClient {
         if (!matchingAttack)
             return;
 
-        player.displayClientMessage(Component.literal("Hit: " + payload.hitCount()), true);
+        float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.36f;
+        float pitch = 65.0F * strength;
+        float roll = payload.attackIndex() == 1 ? 25.0f : -25.0f;
+        CAMERA_IMPULSE.trigger(pitch, roll * strength);
     }
 }
