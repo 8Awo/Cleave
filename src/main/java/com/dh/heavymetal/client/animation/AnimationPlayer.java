@@ -47,7 +47,7 @@ public class AnimationPlayer {
     }
 
     public boolean isFinished(double nowTick) {
-        return !looping && getElapsedTime(nowTick) >= clip.duration();
+        return !looping && getRemainingTicks(nowTick) <= 0.00001;
     }
 
     public ViewmodelAnimation.Pose sample(double nowTick) {
@@ -60,5 +60,13 @@ public class AnimationPlayer {
 
     public float playbackRate() {
         return playbackRate;
+    }
+
+    public double getRemainingTicks(double nowTick) {
+        if (looping)
+            return Double.POSITIVE_INFINITY;
+
+        double remaining = Math.max(0.0, clip.duration() - getElapsedTime(nowTick));
+        return remaining * 20.0 / playbackRate;
     }
 }

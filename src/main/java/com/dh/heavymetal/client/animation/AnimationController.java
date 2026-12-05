@@ -10,13 +10,19 @@ public final class AnimationController {
     private static final double LOCOMOTION_BLEND_TICKS = 6.0;
     private static final double SPRINT_BLEND_TICKS = 12.0;
 
+    private static final double INPUT_BUFFER_TICKS = 10.0;
+    private static final double ATTACK_CHAIN_BLEND_TICKS = 4.0;
+    private static final double RECOVERY_ENTER_BLEND_TICKS = 4.0;
+    private static final double RECOVERY_EXIT_BLEND_TICKS = 6.0;
+
     public enum State {
         EQUIP,
         IDLE,
         WALK,
         SPRINT,
         AIRBORNE,
-        ATTACK
+        ATTACK,
+        RECOVERY
     }
 
     private final ViewmodelAnimation.Clips clips;
@@ -32,6 +38,9 @@ public final class AnimationController {
     private double blendDurationTicks;
 
     private boolean moving;
+
+    private int attackIndex;
+    private boolean attackQueued;
 
     public AnimationController(ViewmodelAnimation.Clips clips, double nowTick) {
         this.clips = clips;
@@ -58,8 +67,8 @@ public final class AnimationController {
             case IDLE -> clips.idle();
             case WALK -> clips.walk();
             case SPRINT -> clips.sprint();
-            case ATTACK -> clips.attack();
             case AIRBORNE -> clips.airborne();
+            case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
     }
 
@@ -76,13 +85,14 @@ public final class AnimationController {
             return;
 
         ViewmodelAnimation.Clip clip = getClip(next);
-        if (clip == null)
-            return;
+        if (clip != null)
+            beginTransition(next, clip, nowTick, durationTicks);
+    }
 
+    private void beginTransition(State next, ViewmodelAnimation.Clip clip, double nowTick, double durationTicks) {
         ViewmodelAnimation.Pose source = sample(nowTick);
         AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLocomotion(next));
-
-        if (isGait(state) && isGait(next) && active.clip().duration() > 0.0f) {
+        if (isGait(state) && isGait(next) && active.clip().duration() > 0.0F) {
             float phase = active.getTime(nowTick) / active.clip().duration();
             target.seek(nowTick, phase * clip.duration());
         }
@@ -93,6 +103,23 @@ public final class AnimationController {
 
         active = target;
         state = next;
+    }
+
+    private void startAttack(int index, double nowTick, double blendTicks) {
+        ViewmodelAnimation.Clip clip = clips.attack(index);
+        double duration = Math.min(blendTicks, clip.duration() * 5.0);
+        beginTransition(State.ATTACK, clip, nowTick, duration);
+
+        attackIndex = index;
+        attackQueued = false;
+    }
+
+    private void startRecovery(double nowTick) {
+        ViewmodelAnimation.Clip clip = clips.recovery(attackIndex);
+        double blendTicks = Math.min(RECOVERY_ENTER_BLEND_TICKS, clip.duration() * 5.0);
+        beginTransition(State.RECOVERY, clip, nowTick, blendTicks);
+
+        attackQueued = false;
     }
 
     public ViewmodelAnimation.Pose sample(double nowTick) {
@@ -110,15 +137,36 @@ public final class AnimationController {
 
     public void tick(double nowTick, float speed, boolean sprinting, boolean grounded) {
         if (grounded) {
-            moving = moving ? speed > 0.12F : speed > 0.25F;
+            moving = moving ? speed > 0.12f : speed > 0.25f;
+
             lastGroundedLocomotion = getLocomotionState(sprinting);
             lastGroundedSpeed = speed;
+        }
+
+        State desired = grounded || clips.airborne() == null ? lastGroundedLocomotion : State.AIRBORNE;
+        if (state == State.ATTACK) {
+            if (!active.isFinished(nowTick))
+                return;
+
+            if (attackIndex == 1 && attackQueued)
+                startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
+            else
+                startRecovery(nowTick);
+
+            return;
+        }
+
+        if (state == State.RECOVERY) {
+            if (!active.isFinished(nowTick))
+                return;
+
+            attackIndex = 0;
+            transitionTo(desired, nowTick, RECOVERY_EXIT_BLEND_TICKS);
         }
 
         if (!isLocomotion(state) && !active.isFinished(nowTick))
             return;
 
-        State desired = grounded || clips.airborne() == null ? lastGroundedLocomotion : State.AIRBORNE;
         if (state != desired) {
             double blendTicks;
             if (desired == State.AIRBORNE)
@@ -135,9 +183,9 @@ public final class AnimationController {
 
         float locomotionSpeed = grounded ? speed : lastGroundedSpeed;
         float targetRate = switch (state) {
-            case WALK -> Math.clamp(locomotionSpeed / WALK_SPEED, 0.35F, 2.0F);
-            case SPRINT -> Math.clamp(locomotionSpeed / SPRINT_SPEED, 0.35F, 2.0F);
-            default -> 1.0F;
+            case WALK -> Math.clamp(locomotionSpeed / WALK_SPEED, 0.35f, 2.0f);
+            case SPRINT -> Math.clamp(locomotionSpeed / SPRINT_SPEED, 0.35f, 2.0f);
+            default -> 1.0f;
         };
 
         float rate = Mth.lerp(0.35F, active.playbackRate(), targetRate);
@@ -156,19 +204,32 @@ public final class AnimationController {
     }
 
     public boolean requestAttack(double nowTick) {
-        if (clips.attack().duration() <= 0.0f)
-            return false;
-
         if (state == State.ATTACK) {
-            if (!active.isFinished(nowTick))
+            if (attackIndex == 2 || attackQueued)
                 return false;
 
-            transitionTo(State.IDLE, nowTick, LOCOMOTION_BLEND_TICKS);
+            if (active.isFinished(nowTick)) {
+                startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
+                return true;
+            }
+
+            if (active.getRemainingTicks(nowTick) <= INPUT_BUFFER_TICKS) {
+                attackQueued = true;
+                return true;
+            }
+
+            return false;
         }
 
-        double blendTicks = Math.min(ATTACK_BLEND_TICKS, clips.attack().duration() * 5.0);
-        transitionTo(State.ATTACK, nowTick, blendTicks);
+        if (state == State.RECOVERY && !active.isFinished(nowTick)) {
+            if (attackIndex == 2)
+                return false;
 
+            startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
+            return true;
+        }
+
+        startAttack(1, nowTick, ATTACK_BLEND_TICKS);
         return true;
     }
 }

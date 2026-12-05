@@ -51,7 +51,24 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     public record ArmFrame(float[] position, float[] rotation) {};
     public record ArmPose(Vector3f position, Quaternionf rotation) {};
-    public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint, Clip airborne) {};
+    public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint, Clip airborne, Clip attack2, Clip recovery1, Clip recovery2) {
+        public Clip attack(int index) {
+            return switch (index) {
+                case 1 -> attack;
+                case 2 -> attack2;
+                default -> throw new IllegalArgumentException("Invalid attack index: " + index);
+            };
+        }
+
+        public Clip recovery(int index) {
+            return switch (index) {
+                case 1 -> recovery1;
+                case 2 -> recovery2;
+                default -> throw new IllegalArgumentException("Invalid recovery index: " + index);
+            };
+        }
+    };
+
     public record Clip(float duration, Frame[] frames) {
         public Pose sample(float time) {
             float progress = duration > 0.0f ? Mth.clamp(time / duration, 0.0f, 1.0f) : 0.0f;
@@ -116,18 +133,29 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
         }
     }
 
+    private static Clip loadAction(ResourceManager manager, String name) throws IOException {
+        Clip clip = load(manager, name);
+        if (clip.duration() <= 0.0f)
+            throw new IOException("Action animation must have a positive duration: " + name);
+
+        return clip;
+    }
+
     @Override
     protected Clips prepare(ResourceManager manager, ProfilerFiller profiler) {
         try {
             return new Clips(
                     load(manager, "idle"),
-                    load(manager, "attack_01"),
+                    loadAction(manager, "attack_01"),
                     load(manager, "equip"),
                     load(manager, "walk"),
                     load(manager, "sprint"),
-                    load(manager, "airborne")
+                    load(manager, "airborne"),
+                    loadAction(manager, "attack_02"),
+                    loadAction(manager, "recovery_01"),
+                    loadAction(manager, "recovery_02")
             );
-        } catch(Exception e) {
+        } catch (Exception e) {
             LOGGER.error("Failed to load greatsword animations", e);
             return null;
         }

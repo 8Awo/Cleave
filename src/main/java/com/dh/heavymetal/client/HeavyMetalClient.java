@@ -7,6 +7,7 @@ import com.dh.heavymetal.client.animation.ViewmodelInertia;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.registry.ModItems;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -31,13 +32,26 @@ public final class HeavyMetalClient {
     }
 
     @SubscribeEvent
-    public static void onAttack(InputEvent.InteractionKeyMappingTriggered event) {
-        if (!event.isAttack())
+    public static void onMouseAttack(InputEvent.MouseButton.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (event.getAction() == InputConstants.PRESS && minecraft.options.keyAttack.matchesMouse(event.getButton()))
+            requestAttack();
+    }
+
+    @SubscribeEvent
+    public static void onKeyboardAttack(InputEvent.Key event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (event.getAction() == InputConstants.PRESS && minecraft.options.keyAttack.matches(event.getKey(), event.getScanCode()))
+            requestAttack();
+    }
+
+    private static void requestAttack() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen != null || !minecraft.mouseHandler.isMouseGrabbed())
             return;
 
-        LocalPlayer player = Minecraft.getInstance().player;
+        LocalPlayer player = minecraft.player;
         syncController(player);
-
         if (controller != null)
             controller.requestAttack(player.tickCount);
     }
@@ -117,7 +131,7 @@ public final class HeavyMetalClient {
         controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround());
 
         AnimationController.State state = controller.getState();
-        boolean enabled = state != AnimationController.State.ATTACK && state != AnimationController.State.EQUIP;
+        boolean enabled = state != AnimationController.State.ATTACK && state != AnimationController.State.RECOVERY && state != AnimationController.State.EQUIP;
         INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled);
     }
 
