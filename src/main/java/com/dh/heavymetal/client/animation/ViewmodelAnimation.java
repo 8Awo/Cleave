@@ -73,7 +73,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
         }
     };
 
-    public record Clip(float duration, Frame[] frames, Notify[] notifies, NotifyState[] states) {
+    public record Clip(float duration, Frame[] frames, Notify[] notifies, NotifyState[] states, BladeRig blade) {
         public Clip {
             if (notifies == null)
                 notifies = new Notify[0];
@@ -115,6 +115,20 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
             return new ArmPose(position, rotation);
         }
 
+        public BladeRig.Segment sampleBlade(float time) {
+            if (blade == null)
+                return null;
+
+            return blade.sample(sample(time));
+        }
+
+        public BladeRig.Segment sampleReferenceBlade(float time) {
+            if (blade == null)
+                return null;
+
+            return blade.sampleReference(sample(time));
+        }
+
         private static Vector3f toVector(float[] value) {
             return new Vector3f(value[0], value[1], value[2]);
         }
@@ -148,6 +162,8 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
             }
 
             validateEvents(clip, id);
+            validateBlade(clip, id);
+
             return clip;
         }
     }
@@ -217,5 +233,31 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
             previousEnds.put(state.type(), state.end());
         }
+    }
+
+    private static void validateBlade(Clip clip, ResourceLocation id) throws IOException {
+        BladeRig blade = clip.blade();
+        if (blade == null)
+            return;
+        if (!isValidPoint(blade.base()) || !isValidPoint(blade.tip()))
+            throw new IOException("Invalid blade sockets: " + id);
+
+        Vector3f base = new Vector3f(blade.base()[0], blade.base()[1], blade.base()[2]);
+        Vector3f tip = new Vector3f(blade.tip()[0], blade.tip()[1], blade.tip()[2]);
+
+        float distance = base.distance(tip);
+        if (!Float.isFinite(distance) || distance <= 0.0001F)
+            throw new IOException("Invalid blade length: " + id);
+    }
+
+    private static boolean isValidPoint(float[] point) {
+        if (point == null || point.length != 3)
+            return false;
+
+        for (float component : point)
+            if (!Float.isFinite(component))
+                return false;
+
+        return true;
     }
 }

@@ -36,7 +36,46 @@
         const camera = cameras[0];
         requireCondition(weapon.mesh && camera.mesh, 'The weapon and camera must have preview meshes.');
         requireCondition(Number.isFinite(camera.fov) && camera.fov >= 1 && camera.fov <= 160, 'fp_camera has an invalid default FOV.');
-        return {weapon, camera, center: findWeaponCenter(weapon), rightArm: findArm('right_arm'), leftArm: findArm('left_arm')};
+        const bladeNodes = findBladeNodes(weapon);
+        const weaponCubes = weapon.children.filter(node => !bladeNodes.includes(node));
+        const center = findWeaponCenter(weapon, weaponCubes);
+        const blade = bladeNodes.length === 0 ? null : {
+            base: socketLocalPosition(bladeNodes[0], weapon, center),
+            tip: socketLocalPosition(bladeNodes[1], weapon, center)
+        };
+        if (blade) {
+            const distance = new THREE.Vector3().fromArray(blade.base.map(Math.fround))
+                .distanceTo(new THREE.Vector3().fromArray(blade.tip.map(Math.fround)));
+            requireCondition(Number.isFinite(Math.fround(distance * distance)) && distance > 0.0001,
+                'Blade sockets must have different positions and a valid length greater than 0.0001 blocks.');
+        }
+        return {weapon, weaponCubes, camera, center, blade, bladeNodes, rightArm: findArm('right_arm'), leftArm: findArm('left_arm')};
+    }
+
+    function findBladeNodes(weapon) {
+        const names = ['blade_base', 'blade_tip'];
+        const elements = [...Group.all, ...Outliner.elements];
+        const matches = names.map(name => elements.filter(node => node.name === name));
+        if (matches.every(nodes => nodes.length === 0))
+            return [];
+
+        return matches.map((nodes, i) => {
+            const name = names[i];
+            requireCondition(nodes.length === 1, 'Exactly one ' + name + ' is required.');
+            const node = nodes[0];
+            requireCondition(node.type === 'locator' || node.type === 'null_object', name + ': expected a locator or null object.');
+            requireCondition(weapon.children.includes(node), name + ': must be a direct child of weapon_mesh.');
+            requireCondition(node.mesh && finite(node.position, 3), name + ': invalid socket.');
+            requireCondition(!node.ik_target, name + ': socket must not drive an IK target.');
+            return node;
+        });
+    }
+
+    function socketLocalPosition(node, weapon, center) {
+        const position = new THREE.Vector3().fromArray(node.position)
+            .sub(new THREE.Vector3().fromArray(weapon.origin)).sub(center).divideScalar(UNITS_PER_BLOCK).toArray();
+        requireCondition(finite(position, 3), node.name + ': invalid local position.');
+        return position;
     }
 
     function findArm(name) {
@@ -58,13 +97,13 @@
         return {group, cube, center};
     }
 
-    function findWeaponCenter(weapon) {
+    function findWeaponCenter(weapon, cubes) {
         requireCondition(finite(weapon.origin, 3), 'weapon_mesh has an invalid origin.');
-        requireCondition(weapon.children.length > 0, 'weapon_mesh must contain the extruded texture cubes.');
+        requireCondition(cubes.length > 0, 'weapon_mesh must contain the extruded texture cubes.');
         let center;
         let sourceTexture;
 
-        for (const cube of weapon.children) {
+        for (const cube of cubes) {
             const label = 'weapon_mesh / ' + cube.name;
             requireCondition(cube.type === 'cube' && cube.mesh && cube.export !== false, label + ': expected an exported direct cube.');
             requireCondition(finite(cube.from, 3) && finite(cube.to, 3), label + ': invalid cube bounds.');
@@ -216,6 +255,10 @@
     }
 
     function bakeClips(rig, clips) {
+        for (const {animation, name} of clips) {
+            for (const node of rig.bladeNodes)
+                requireCondition(!animation.animators[node.uuid]?.keyframes?.length, name + ': ' + node.name + ': independent socket animation is not supported.');
+        }
         const nodes = [...Group.all, ...Outliner.elements].filter(node => node.mesh);
         const cameras = nodes.filter(node => node.type === 'camera');
         const transforms = nodes.map(node => {
@@ -246,10 +289,16 @@
             Canvas.scene.updateMatrixWorld(true);
             const baseCamera = {...rigidPose(rig.camera.mesh, 'fp_camera default pose'), fov: rig.camera.fov};
             const cubeMatrices = [
-                ...rig.weapon.children.map(cube => [rig.weapon.name, cube]),
+                ...rig.weaponCubes.map(cube => [rig.weapon.name, cube]),
                 [rig.rightArm.group.name, rig.rightArm.cube],
                 [rig.leftArm.group.name, rig.leftArm.cube]
             ].map(([name, cube]) => [name, cube.mesh, cube.mesh.matrix.clone()]);
+            const socketPositions = rig.bladeNodes.map(node => {
+                const position = new THREE.Vector3().fromArray(node.position).sub(new THREE.Vector3().fromArray(rig.weapon.origin));
+                requireCondition(node.mesh.parent === rig.weapon.mesh && node.mesh.position.distanceTo(position) <= EPSILON,
+                    node.name + ': invalid default socket transform.');
+                return {node, position};
+            });
 
             for (const {animation, name, duration, events} of clips) {
                 Animation.selected = animation;
@@ -266,12 +315,15 @@
                         for (const [name, mesh, matrix] of cubeMatrices) {
                             requireCondition(allNear(mesh.matrix.elements, matrix.elements), name + ': Independent cube animation is not supported. Animate the group instead.');
                         }
+                        for (const {node, position} of socketPositions)
+                            requireCondition(node.mesh.parent === rig.weapon.mesh && node.mesh.position.distanceTo(position) <= EPSILON,
+                                node.name + ': independent socket animation is not supported.');
                         frames.push(frameAt(rig, baseCamera, frames[frames.length - 1]));
                     } catch (error) {
                         throw new Error(name + ' @ ' + Timeline.time.toFixed(4) + 's: ' + error.message);
                     }
                 }
-                result.push({name, content: JSON.stringify({duration, frames, ...events})});
+                result.push({name, content: JSON.stringify({duration, frames, ...events, blade: rig.blade})});
             }
         } finally {
             Timeline.time = originalTime;
@@ -372,8 +424,8 @@
         title: 'HeavyMetal Animation Exporter',
         author: 'HeavyMetal',
         icon: 'movie',
-        description: 'Bake weapon, arms, camera and timed animation events into HeavyMetal viewmodel clips at 60 Hz.',
-        version: '1.2.1',
+        description: 'Bake weapon, arms, camera, timed events and blade sockets into HeavyMetal viewmodel clips at 60 Hz.',
+        version: '1.3.0',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],

@@ -1,6 +1,7 @@
 package com.dh.heavymetal.client.greatsword;
 
 import com.dh.heavymetal.client.animation.AnimationPlayer;
+import com.dh.heavymetal.client.animation.BladeRig;
 import com.dh.heavymetal.client.animation.ViewmodelAnimation;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -21,9 +22,16 @@ public final class GreatswordNotifyHandler {
     }
 
     public static void onState(AnimationPlayer.WindowSlice slice) {
-        switch (slice.state().type()) {
-            case "hit" -> LOGGER.info("Hit Window: {} -> {}", slice.from(), slice.to());
-            case "trail" -> LOGGER.info("Trail Window: {} -> {}", slice.from(), slice.to());
-        }
+        if (!slice.state().type().equals("hit"))
+            return;
+
+        BladeRig.Segment previous = slice.clip().sampleReferenceBlade(slice.from());
+        BladeRig.Segment current = slice.clip().sampleReferenceBlade(slice.to());
+        if (previous == null || current == null)
+            return;
+
+        LOGGER.info("Previous blade: {} -> {}", previous.base(), previous.tip());
+        LOGGER.info("Current blade: {} -> {}", current.base(), current.tip());
+        LOGGER.info("Blade length: {}", current.length());
     }
 }

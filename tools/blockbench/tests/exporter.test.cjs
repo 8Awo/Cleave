@@ -50,7 +50,7 @@ function near(actual, expected, tolerance = 1e-7) {
     actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < tolerance, value + ' != ' + expected[i]));
 }
 
-function harness({duration = 0.021, badSample = false, scale = false, duplicate = false, cameraMissing = false, cameraAngle = Math.PI / 2, armMissing = false, armCubeAnimation = false, armScale = false} = {}) {
+function harness({duration = 0.021, badSample = false, scale = false, duplicate = false, cameraMissing = false, cameraAngle = Math.PI / 2, armMissing = false, armCubeAnimation = false, armScale = false, sockets = false, socketMotion = false} = {}) {
     const scene = new THREE.Object3D();
     const parent = new THREE.Object3D();
     const weaponMesh = new THREE.Object3D();
@@ -67,7 +67,19 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
         weaponMesh.add(mesh);
         return {name: 'cube' + i, type: 'cube', from: c.from, to: c.to, rotation: c.rotation || [0, 0, 0], inflate: 0, stretch: [1, 1, 1], mesh, faces: {south: {uv: c.south, rotation: c.faceRotation || 0, getTexture: () => tex}}};
     });
-    const weapon = {name: 'weapon_mesh', origin: fixture.weapon.origin, mesh: weaponMesh, children: cubes};
+    const bladeNodes = sockets ? [
+        {uuid: 'socket-base', name: 'blade_base', type: 'locator', position: [14, -4, 2]},
+        {uuid: 'socket-tip', name: 'blade_tip', type: 'null_object', position: [14, 14, 2], ik_target: ''}
+    ] : [];
+    for (const node of bladeNodes) {
+        node.mesh = node.type === 'null_object' ? new THREE.Sprite() : new THREE.Object3D();
+        if (node.type === 'null_object')
+            node.mesh.scale.setScalar(0.38);
+        node.mesh.position.fromArray(node.position).sub(new THREE.Vector3().fromArray(fixture.weapon.origin));
+        weaponMesh.add(node.mesh);
+    }
+    const socketSamples = [];
+    const weapon = {name: 'weapon_mesh', origin: fixture.weapon.origin, mesh: weaponMesh, children: [...cubes, ...bladeNodes]};
     const group = {name: 'weapon', mesh: parent};
     const armGroups = Object.entries(fixture.arms).map(([name, data]) => {
         const mesh = new THREE.Object3D();
@@ -80,8 +92,8 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
     });
     const armCubes = armGroups.flatMap(arm => arm.children);
     const groups = [group, weapon, ...armGroups.filter(arm => !armMissing || arm.name !== 'left_arm')];
-    const elements = [...(cameraMissing ? [] : [camera]), ...cubes, ...armCubes];
-    const nodes = [group, weapon, camera, ...cubes, ...armGroups, ...armCubes];
+    const elements = [...(cameraMissing ? [] : [camera]), ...cubes, ...armCubes, ...bladeNodes];
+    const nodes = [group, weapon, camera, ...cubes, ...armGroups, ...armCubes, ...bladeNodes];
     for (const node of nodes) {
         node.mesh.fix_position = node.mesh.position.clone();
         node.mesh.fix_rotation = node.mesh.rotation.clone();
@@ -97,7 +109,8 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
             for (const node of nodes) {
                 node.mesh.position.copy(node.mesh.fix_position);
                 node.mesh.rotation.copy(node.mesh.fix_rotation);
-                node.mesh.scale.set(1, 1, 1);
+                if (node.type !== 'null_object')
+                    node.mesh.scale.set(1, 1, 1);
             }
         },
         stackAnimations(clips, inLoop, blends, options) {
@@ -122,8 +135,12 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
                 if (armScale && p > 0) armGroups[1].mesh.scale.y = 2;
                 if (scale && p > 0) weaponMesh.scale.set(2, 1, 1);
                 if (badSample && p > 0) cameraMesh.position.x = NaN;
+                if (socketMotion && p > 0) bladeNodes[1].mesh.position.y += 1;
             }
             scene.updateMatrixWorld(true);
+            if (sockets)
+                socketSamples.push(bladeNodes.map(node =>
+                    cameraMesh.worldToLocal(node.mesh.getWorldPosition(new THREE.Vector3())).divideScalar(16).toArray()));
         }
     };
     parent.position.set(3, 4, 5);
@@ -147,7 +164,7 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
         for (let i = 0; i < 100 && !output.length && !messages.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
         return {output, messages};
     }
-    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes, armGroups, armCubes,
+    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes, armGroups, armCubes, weapon, bladeNodes, elements, socketSamples,
         get bakedSamples() { return bakedSamples; }};
 }
 
@@ -158,6 +175,7 @@ test('uniform endpoints, center position, and independent camera transforms', as
     const clip = JSON.parse(output[0].content);
     assert.equal(clip.duration, 0.021);
     assert.equal(clip.frames.length, 3);
+    assert.equal(clip.blade, null);
     near(clip.frames[0].position, [0, Math.sqrt(2) * 9.5 / 16, 1 / 16]);
     near(clip.frames[0].rotation, [0, 0, Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)]);
     near(clip.frames[0].cameraPosition, [0, 0, 0]);
@@ -196,6 +214,55 @@ test('both arms use their cube centers and independently animated group rotation
         -Math.cos(Math.PI / 8) * Math.SQRT1_2, Math.cos(Math.PI / 8) * Math.SQRT1_2]);
     near(h.armGroups[0].mesh.rotation.toArray().slice(0, 3), [0, 0, 0]);
     near(h.armGroups[1].mesh.rotation.toArray().slice(0, 3), [0, 0, 0]);
+});
+
+test('blade sockets are stored once relative to the texture center and reconstruct animated positions without extra scaling', async () => {
+    const h = harness({sockets: true, duration: 1.375});
+    h.animations[1].markers = [{name: 'hit_start', time: 0.5}, {name: 'hit_end', time: 0.9}];
+    const {output, messages} = await h.run('all');
+    assert.deepEqual(messages, []);
+    const zip = await JSZip.loadAsync(await output[0].content.arrayBuffer());
+    const idle = JSON.parse(await zip.file('idle.json').async('string'));
+    const attack = JSON.parse(await zip.file('attack_01.json').async('string'));
+    const blade = {base: [-0.125, -0.25, 0], tip: [-0.125, 0.875, 0]};
+    assert.deepEqual(idle.blade, blade);
+    assert.deepEqual(attack.blade, blade);
+    assert.deepEqual(attack.states, [{type: 'hit', start: 0.5, end: 0.9}]);
+    assert.equal(attack.frames.length, 84);
+    near(h.bladeNodes[1].mesh.scale.toArray(), [0.38, 0.38, 0.38]);
+    for (const [i, frame] of [...idle.frames, ...attack.frames].entries()) {
+        assert.equal(frame.blade, undefined);
+        for (const [j, point] of [blade.base, blade.tip].entries()) {
+            const reconstructed = new THREE.Vector3().fromArray(point)
+                .applyQuaternion(new THREE.Quaternion().fromArray(frame.rotation))
+                .add(new THREE.Vector3().fromArray(frame.position));
+            near(reconstructed.toArray(), h.socketSamples[i][j]);
+        }
+    }
+});
+
+test('partial, duplicate, incorrectly parented, invalid, or animated blade sockets are rejected', async () => {
+    for (const [options, modify, expected] of [
+        [{}, h => h.elements.splice(h.elements.indexOf(h.bladeNodes[1]), 1), /blade_tip/],
+        [{}, h => h.elements.push({...h.bladeNodes[0]}), /blade_base/],
+        [{}, h => h.bladeNodes[0].type = 'cube', /blade_base.*locator or null object/i],
+        [{}, h => h.weapon.children.splice(h.weapon.children.indexOf(h.bladeNodes[1]), 1), /blade_tip.*direct child/],
+        [{}, h => h.bladeNodes[1].position = [NaN, 14, 2], /blade_tip.*invalid socket/i],
+        [{}, h => h.bladeNodes[1].position = [...h.bladeNodes[0].position], /Blade sockets.*different positions/],
+        [{}, h => h.bladeNodes[1].ik_target = 'target', /blade_tip.*IK/],
+        [{}, h => h.animations[1].animators['socket-tip'] = {uuid: 'socket-tip', keyframes: [{time: 0.5}]}, /blade_tip.*animation/i],
+        [{socketMotion: true}, () => {}, /blade_tip.*independent socket animation/i],
+        [{}, h => h.weapon.children.push({...h.bladeNodes[0], name: 'extra_locator'}), /extra_locator.*cube/]
+    ]) {
+        const h = harness({sockets: true, ...options});
+        modify(h);
+        const {output, messages} = await h.run('all');
+        assert.equal(output.length, 0);
+        assert.equal(messages.length, 1);
+        assert.match(messages[0], expected);
+        assert.equal(h.timeline.time, 0.4);
+        near(h.bladeNodes[1].mesh.position.toArray(), [7.5, 23.5, 1]);
+    }
 });
 
 test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV', async () => {

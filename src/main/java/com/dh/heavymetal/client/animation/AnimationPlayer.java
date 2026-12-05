@@ -13,7 +13,7 @@ public class AnimationPlayer {
     private int nextNotifyIndex;
     private float previousEventTime;
 
-    public record WindowSlice(ViewmodelAnimation.NotifyState state, float from, float to) {}
+    public record WindowSlice(ViewmodelAnimation.Clip clip, ViewmodelAnimation.NotifyState state, float from, float to) {}
 
     public AnimationPlayer(ViewmodelAnimation.Clip clip, double nowTick, boolean looping) {
         this.clip = clip;
@@ -47,7 +47,7 @@ public class AnimationPlayer {
             float from = Math.max(previousEventTime, state.start());
             float to = Math.min(currentTime, state.end());
             if (from < to)
-                stateHandler.accept(new WindowSlice(state, from, to));
+                stateHandler.accept(new WindowSlice(clip, state, from, to));
         }
 
         previousEventTime = currentTime;

@@ -1,6 +1,6 @@
 # HeavyMetal Animation Exporter
 
-HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.2.1부터는 Animation Notify와 Notify State 마커에 `hm:` 접두사가 필요하지 않습니다.
+HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.3.0에서는 11강의 칼날 소켓을 추가했습니다. 이벤트 마커에는 `hm:` 접두사가 필요하지 않습니다.
 
 ## 설치 및 사용
 
@@ -23,6 +23,7 @@ src/main/resources/assets/heavy_metal/animations/greatsword/
 ## 리그 규약
 
 - `weapon_mesh`: 실제 검의 Extrude 큐브를 직접 포함하는 하나의 그룹입니다. 상위 `weapon`이나 `root` 그룹의 애니메이션도 포함됩니다.
+- `blade_base`, `blade_tip`: 검의 칼날을 정의하는 선택적인 두 Locator 또는 Null Object입니다. 둘 다 `weapon_mesh`의 직접 자식이어야 합니다.
 - `fp_camera`: Cameras 플러그인에서 생성한 하나의 Camera 요소입니다. 카메라나 부모가 움직이는 경우에도 최종 자세를 사용합니다.
 - `right_arm`, `left_arm`: 각각 4×12×4의 회전하지 않은 큐브 하나를 직접 포함하는 그룹입니다. 큐브가 아닌 그룹에 애니메이션을 적용하세요. 피벗과 무관하게 큐브 중심의 위치 및 최종 회전을 내보냅니다.
 - 검은 바닐라의 `item/generated` 모델을 런타임에서 2배 크기로 렌더링하는 현재 구조에 맞춰 32×32 UV 캔버스를 사용합니다. 각 큐브의 south UV가 실제 형상과 1:1로 대응해야 합니다.
@@ -58,7 +59,8 @@ src/main/resources/assets/heavy_metal/animations/greatsword/
     }
   ],
   "notifies": [],
-  "states": []
+  "states": [],
+  "blade": null
 }
 ```
 
@@ -74,6 +76,7 @@ src/main/resources/assets/heavy_metal/animations/greatsword/
 | `leftArm` | 현재 카메라 기준 왼팔 큐브 중심 위치 및 최종 회전 (XYZ, XYZW) |
 | `notifies` | 단발 이벤트 배열, `{type, time}` |
 | `states` | 지속 이벤트 배열, `{type, start, end}` |
+| `blade` | 텍스처 중심 기준 칼날 소켓 `{base, tip}` (블록 단위 XYZ), 없으면 `null` |
 
 Blockbench와 NeoForge 1.21.1 카메라의 로컬 좌표는 모두 +X 오른쪽, +Y 위쪽, -Z 전방입니다. 모델 단위 16을 1블록으로 변환합니다. 검의 고정 Z 45°와 부모 그룹의 변환은 이미 반영되므로 무기나 팔에 해당 회전을 다시 곱하지 않습니다. 카메라 오프셋에도 추가적인 X/Z 부호 반전이나 Y축 180° 회전을 적용하지 않습니다. 팔은 1배 크기로 렌더링하는 것을 전제로 합니다.
 
@@ -81,7 +84,7 @@ Blockbench와 NeoForge 1.21.1 카메라의 로컬 좌표는 모두 +X 오른쪽,
 
 Blockbench가 계산한 보간 및 최종 그룹 행렬을 사용하며, 한 번에 한 애니메이션만 계산하므로 다른 재생 중인 애니메이션이 섞이지 않습니다. 카메라 FOV는 매 프레임 기본값을 복원하고 현재 키프레임 결과를 읽습니다. 기존 타임라인 시간, 재생 여부, 애니메이션 선택 및 씬 자세를 베이크 전 상태로 복원합니다.
 
-현재 JSON 포맷은 무기와 양팔의 강체 변환, 카메라 트랙 및 아래의 마커 이벤트를 지원합니다. 팔 텍스처와 실제 모델은 Minecraft에서 렌더링하며, Blockbench의 사운드/파티클 채널 자체나 크기 애니메이션, 충돌 데이터는 내보내지 않습니다. 실제 시간이나 외부 상태에 의존하는 Molang 표현식은 완전히 재현되지 않을 수 있습니다.
+현재 JSON 포맷은 무기와 양팔의 강체 변환, 카메라 트랙, 아래의 마커 이벤트와 칼날 소켓을 지원합니다. 팔 텍스처와 실제 모델은 Minecraft에서 렌더링하며, Blockbench의 사운드/파티클 채널 자체나 크기 애니메이션, 실제 월드 충돌 판정은 내보내지 않습니다. 실제 시간이나 외부 상태에 의존하는 Molang 표현식은 완전히 재현되지 않을 수 있습니다.
 
 ## Animation Notify 및 Notify State
 
@@ -117,11 +120,33 @@ Animate 모드에서 공격 클립을 선택한 후 타임라인의 **Set Marker
 - 애니메이션 길이 밖의 이벤트, 이벤트 마커에 결합된 지원하지 않는 이름, 누락된 시작 또는 종료, 길이가 0인 구간은 베이크 전에 오류로 표시합니다.
 - 마커만으로 실제 피해 판정이나 잔상이 구현되는 것은 아닙니다. Java의 이벤트 처리 및 이후 충돌/렌더링 시스템에서 사용합니다.
 
+## 칼날 소켓 (Socket & Collision Rig)
+
+1. Edit 모드에서 `weapon_mesh` 안에 Locator 또는 Null Object 두 개를 추가합니다.
+2. `blade_base`는 손잡이 위 칼날 시작점에, `blade_tip`은 칼끝 중앙에 배치합니다.
+3. 두 소켓은 각각 이름이 유일해야 하며, 별도의 키프레임이나 IK Target을 설정하지 않습니다. 무기 그룹이 움직이면 소켓도 함께 따라갑니다.
+4. 클립을 다시 내보냅니다. 두 소켓이 모두 없으면 `blade: null`이 저장됩니다. 하나만 있거나 다른 그룹 아래에 있으면 오류가 발생합니다.
+
+예를 들어 소켓의 텍스처 중심 기준 좌표는 다음과 같이 저장됩니다.
+
+```json
+{
+  "blade": {
+    "base": [-0.125, -0.25, 0],
+    "tip": [-0.125, 0.875, 0]
+  }
+}
+```
+
+`blade`는 프레임마다 반복하지 않고 클립에 한 번만 저장합니다. 좌표는 `(소켓 위치 - 그룹 원점 - 그룹 로컬 텍스처 중심) / 16`이며, 이미 게임의 블록 단위로 환산되어 있습니다. 무기의 2배 렌더링 스케일을 소켓에 다시 적용하지 않습니다. Java에서는 이 좌표에 무기 Quaternion을 적용하고 무기 위치를 더해 현재 카메라 기준 칼날을 구할 수 있습니다. 기본 카메라 공간 복원은 카메라 상대 회전과 이동을 사용합니다.
+
+칼날 양 끝의 실제 월드 위치와 충돌 판정, 잔상은 이후 Java 시스템에서 처리합니다.
+
 ## 현재 런타임 호환성
 
 [HeavyMetal bb6cf6e](https://github.com/zinkaive/HeavyMetal/commit/bb6cf6e)의 `ViewmodelAnimation.Frame`은 무기, 카메라 및 양팔 필드를 읽습니다. `GreatswordCameraAnimator`와 `CameraMixin`이 현재 상대 회전과 위치를 그대로 사용합니다.
 
-**새 이벤트 배열은 10강의 `Notify(String type, float time)`과 `NotifyState(String type, float start, float end)` 형식과 일치합니다.** 기존 Transform 규약은 유지됩니다. bb6cf6e에서는 이벤트를 실제로 처리하는 Java 런타임을 추가해야 합니다.
+10강의 이벤트 배열은 `f45889d` 런타임에서 읽을 수 있으며, 기존 Transform 규약은 유지됩니다. **새 `blade` 데이터는 11강의 `BladeRig(float[] base, float[] tip)` 형식과 일치합니다.** 소켓 궤적을 사용하려면 Java의 Clip/BladeRig 구현을 연결해야 합니다.
 
 ## 검증
 
@@ -130,6 +155,7 @@ Animate 모드에서 공격 클립을 선택한 후 타임라인의 **Set Marker
 - 실제 리그의 UV 및 팔 큐브 자료와 설치된 Blockbench의 THREE 및 JSZip으로 Node.js에서 내보내기 동작, 행렬 및 quaternion, FOV, ZIP, 유효성 검사, 상태 복원을 검증합니다.
 - 1.1.0의 자동 테스트는 양팔의 독립적인 회전, 카메라 상대 중심, 비정상적인 팔 리그 검출을 포함합니다.
 - 1.2.0의 자동 테스트는 여러 마커의 정렬, 동시 이벤트, 구간 연결, 이벤트가 없는 클립, 잘못된 마커의 일괄 내보내기 차단을 포함합니다. 설치된 Blockbench 5.2.3의 마커 API와 시간 규약도 확인했습니다.
+- 1.3.0에서는 설치된 Blockbench의 Locator/Null Object 실제 위치 규약을 확인했고, 소켓 좌표로부터 재구성한 모든 베이크 프레임의 위치가 씬 소켓 위치와 일치하는 것 및 잘못된 소켓 설정 차단을 테스트했습니다.
 - **Blockbench UI에서 실제 설치하거나 내보내기를 실행하지 않았으며 Minecraft도 실행하지 않았습니다.** 자동 테스트의 편집기 API 부분은 테스트 더블입니다.
 
 재현하려면 이 폴더에서 다음 명령을 실행합니다. 테스트에는 Blockbench Desktop의 `resources/app.asar`와 Node.js가 필요합니다. 기본 설치 경로와 다르면 `BLOCKBENCH_ASAR` 환경 변수에 실제 경로를 지정하세요. 플러그인 자체를 설치할 때 npm이나 Node.js는 별도로 필요하지 않습니다.
