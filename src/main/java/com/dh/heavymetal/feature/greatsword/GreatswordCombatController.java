@@ -10,6 +10,14 @@ public final class GreatswordCombatController {
     private static final int INPUT_BUFFER_TICKS = 10;
     private static final int RECOVERY_CHAIN_TICKS = 6;
 
+    private static final double WINDUP_MOVEMENT = 0.55;
+    private static final double SWING_MOVEMENT = 0.25;
+    private static final double FOLLOW_THROUGH_MOVEMENT = 0.45;
+    private static final double RECOVERY_MOVEMENT = 0.65;
+
+    private static final int SWING_BEFORE_HIT = 4;
+    private static final int SWING_AFTER_HIT = 2;
+
     private enum State {
         IDLE,
         ATTACK,
@@ -65,6 +73,28 @@ public final class GreatswordCombatController {
 
             sendPhase(player, CombatStatePayload.Phase.IDLE);
         }
+    }
+
+    public double getMovementMultiplier(ServerPlayer player) {
+        if (state == State.IDLE || cancelled || attack == null)
+            return 1.0;
+
+        int elapsed = Math.max(0, player.tickCount - startTick);
+        return switch (state) {
+            case ATTACK -> {
+                int swingStart = Math.max(0, attack.hitTick - SWING_BEFORE_HIT);
+                int swingEnd = attack.hitTick + SWING_AFTER_HIT;
+                if (elapsed < swingStart)
+                    yield WINDUP_MOVEMENT;
+                if (elapsed <= swingEnd)
+                    yield SWING_MOVEMENT;
+
+                yield FOLLOW_THROUGH_MOVEMENT;
+            }
+
+            case RECOVERY -> elapsed < attack.recoveryTicks / 2 ? RECOVERY_MOVEMENT : 1.0;
+            case IDLE -> 1.0;
+        };
     }
 
     private void onSuccessfulHit(ServerPlayer player, int hitCount) {

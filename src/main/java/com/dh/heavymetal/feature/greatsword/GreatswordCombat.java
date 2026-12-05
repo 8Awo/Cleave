@@ -23,27 +23,32 @@ public final class GreatswordCombat {
         if (!canAttack(player))
             return;
 
-        GreatswordCombatController controller = CONTROLLERS.computeIfAbsent(
-                player, ignored -> new GreatswordCombatController()
-        );
+        GreatswordCombatController controller = CONTROLLERS.computeIfAbsent(player, ignored -> new GreatswordCombatController());
 
         controller.tick(player);
         controller.requestAttack(player);
+
+        GreatswordMovement.apply(player, controller.getMovementMultiplier(player));
     }
 
     public static void tick(ServerPlayer player) {
         GreatswordCombatController controller = CONTROLLERS.get(player);
-
         if (controller == null)
             return;
 
         controller.tick(player);
-
-        if (controller.isIdle())
+        if (controller.isIdle()) {
+            GreatswordMovement.clear(player);
             CONTROLLERS.remove(player);
+            return;
+        }
+
+        GreatswordMovement.apply(player, controller.getMovementMultiplier(player));
     }
 
     public static void clear(Player player) {
         CONTROLLERS.remove(player);
+        if (player instanceof ServerPlayer serverPlayer)
+            GreatswordMovement.clear(serverPlayer);
     }
 }

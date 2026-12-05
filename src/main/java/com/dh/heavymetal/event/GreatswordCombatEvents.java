@@ -32,6 +32,7 @@ public final class GreatswordCombatEvents {
     @SubscribeEvent
     public static void onClone(PlayerEvent.Clone event) {
         GreatswordCombat.clear(event.getOriginal());
+        GreatswordCombat.clear(event.getEntity());
     }
 
     @SubscribeEvent
