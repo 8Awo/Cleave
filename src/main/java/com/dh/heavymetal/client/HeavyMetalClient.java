@@ -1,10 +1,7 @@
 package com.dh.heavymetal.client;
 
 import com.dh.heavymetal.HeavyMetal;
-import com.dh.heavymetal.client.animation.AnimationController;
-import com.dh.heavymetal.client.animation.CameraImpulse;
-import com.dh.heavymetal.client.animation.ViewmodelAnimation;
-import com.dh.heavymetal.client.animation.ViewmodelInertia;
+import com.dh.heavymetal.client.animation.*;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
@@ -12,6 +9,7 @@ import com.dh.heavymetal.feature.greatsword.GreatswordAim;
 import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
 import com.dh.heavymetal.feature.greatsword.GreatswordMovement;
 import com.dh.heavymetal.network.AttackRequestPayload;
+import com.dh.heavymetal.network.GuardImpactPayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import com.dh.heavymetal.registry.ModItems;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -41,6 +39,7 @@ public final class HeavyMetalClient {
     private static AnimationController controller;
     private static final ViewmodelInertia INERTIA = new ViewmodelInertia();
     private static final CameraImpulse CAMERA_IMPULSE = new CameraImpulse();
+    private static final GuardImpact GUARD_IMPACT = new GuardImpact();
 
     private static LocalPlayer combatPlayer;
     private static ClientLevel combatLevel;
@@ -116,14 +115,20 @@ public final class HeavyMetalClient {
         float verticalOffset = INERTIA.getVerticalOffset(partialTick);
 
         double nowTick = player.tickCount + (double) partialTick;
-        GreatswordHandRenderer.render(event, player, pose, roll, pitch, verticalOffset, controller.weaponTrail(), nowTick);
+        GreatswordHandRenderer.render(event, player, pose, roll, pitch, verticalOffset, controller.weaponTrail(), nowTick, GUARD_IMPACT.sample());
     }
 
     @SubscribeEvent
     public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         ViewmodelAnimation.Pose pose = getCameraPose(event.getCamera(), (float) event.getPartialTick());
-        if (pose != null)
-            GreatswordCameraAnimator.applyRotation(event, pose, CAMERA_IMPULSE.sample());
+        if (pose == null)
+            return;
+
+        CameraImpulse.Offset camera = CAMERA_IMPULSE.sample();
+        GuardImpact.Offset guard = GUARD_IMPACT.sample();
+        CameraImpulse.Offset combined = new CameraImpulse.Offset(camera.pitch() + guard.pitch() * 0.25F, camera.roll() + guard.roll() * 0.2F);
+
+        GreatswordCameraAnimator.applyRotation(event, pose, combined);
     }
 
     @SubscribeEvent
@@ -160,6 +165,22 @@ public final class HeavyMetalClient {
             rotationAnchor = new GreatswordAim(player.getYRot(), player.getXRot());
 
         return rotationAnchor;
+    }
+
+    public static void onGuardImpact(GuardImpactPayload payload) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (!isGuarding(player))
+            return;
+
+        syncController(player);
+        if (controller == null || combatPhase != Phase.IDLE)
+            return;
+
+        float damage = payload.blockedDamage();
+        if (!Float.isFinite(damage) || damage <= 0.0F)
+            return;
+
+        GUARD_IMPACT.trigger(damage);
     }
 
     private static boolean canRender(LocalPlayer player) {

@@ -2,13 +2,17 @@ package com.dh.heavymetal.event;
 
 import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
+import com.dh.heavymetal.network.GuardImpactPayload;
 import com.dh.heavymetal.registry.ModItems;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID)
 public final class GreatswordCombatEvents {
@@ -38,5 +42,21 @@ public final class GreatswordCombatEvents {
     @SubscribeEvent
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
         GreatswordCombat.clear(event.getEntity());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onShieldBlock(LivingShieldBlockEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player))
+            return;
+        if (event.isCanceled() || !event.getBlocked())
+            return;
+        if (!player.isBlocking() || !player.getUseItem().is(ModItems.GREATSWORD.get()))
+            return;
+
+        float blockedDamage = event.getBlockedDamage();
+        if (!Float.isFinite(blockedDamage) || blockedDamage <= 0.0F)
+            return;
+
+        PacketDistributor.sendToPlayer(player, new GuardImpactPayload(blockedDamage));
     }
 }
