@@ -33,7 +33,7 @@ public final class GreatswordHandRenderer {
         attackPlayer = null;
     }
 
-    private static ViewmodelAnimation.Pose getPose(LocalPlayer player, float partialTick, ViewmodelAnimation.Clips clips) {
+    public static ViewmodelAnimation.Pose getPose(LocalPlayer player, float partialTick, ViewmodelAnimation.Clips clips) {
         if (attackPlayer == player) {
             float time = (player.tickCount - attackStartTick + partialTick) / 20.0f;
             if (time < clips.attack().duration())

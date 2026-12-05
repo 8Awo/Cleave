@@ -22,8 +22,8 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     private Clips clips;
 
-    public record Frame(float[] position, float[] rotation) {};
-    public record Pose(Vector3f position, Quaternionf rotation) {};
+    public record Frame(float[] position, float[] rotation, float[] cameraPosition, float[] cameraRotation, float cameraFovOffset) {};
+    public record Pose(Vector3f position, Quaternionf rotation, Vector3f cameraPosition, Quaternionf cameraRotation, float cameraFovOffset) {};
     public record Clips(Clip idle, Clip attack) {};
     public record Clip(float duration, Frame[] frames) {
         public Pose sample(float time) {
@@ -37,20 +37,22 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
             Frame a = frames[first];
             Frame b = frames[second];
 
-            Vector3f position = toPosition(a).lerp(toPosition(b), alpha);
-            Quaternionf rotation = toRotation(a).slerp(toRotation(b), alpha);
+            Vector3f position = toVector(a.position()).lerp(toVector(b.position()), alpha);
+            Quaternionf rotation = toQuaternion(a.rotation()).slerp(toQuaternion(b.rotation), alpha);
 
-            return new Pose(position, rotation);
+            Vector3f cameraPosition = toVector(a.cameraPosition()).lerp(toVector(b.cameraPosition()), alpha);
+            Quaternionf cameraRotation = toQuaternion(a.cameraRotation()).slerp(toQuaternion(b.cameraRotation()), alpha);
+            float cameraFovOffset = Mth.lerp(alpha, a.cameraFovOffset(), b.cameraFovOffset());
+
+            return new Pose(position, rotation, cameraPosition, cameraRotation, cameraFovOffset);
         }
 
-        private static Vector3f toPosition(Frame frame) {
-            float[] p = frame.position();
-            return new Vector3f(p[0], p[1], p[2]);
+        private static Vector3f toVector(float[] value) {
+            return new Vector3f(value[0], value[1], value[2]);
         }
 
-        private static Quaternionf toRotation(Frame frame) {
-            float[] q = frame.rotation();
-            return new Quaternionf(q[0], q[1], q[2], q[3]).normalize();
+        private static Quaternionf toQuaternion(float[] value) {
+            return new Quaternionf(value[0], value[1], value[2], value[3]).normalize();
         }
     }
 
@@ -66,6 +68,8 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
             for (Frame frame : clip.frames()) {
                 if (frame == null || frame.position() == null || frame.position().length != 3 || frame.rotation() == null || frame.rotation().length != 4)
                     throw new IOException("Invalid frame: " + id);
+                if (frame.cameraPosition() == null || frame.cameraPosition().length != 3 || frame.cameraRotation() == null || frame.cameraRotation().length != 4 || !Float.isFinite(frame.cameraFovOffset()))
+                    throw new IOException("Invalid camera frame: " + id);
             }
 
             return clip;

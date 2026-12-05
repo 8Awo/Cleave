@@ -1,0 +1,225 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {performance} = require('node:perf_hooks');
+const {test, before} = require('node:test');
+const fixture = require('./fixtures/greatsword-rig.json');
+
+const root = path.resolve(__dirname, '..');
+let THREE, JSZip;
+
+before(async () => {
+    const asar = process.env.BLOCKBENCH_ASAR || path.join(process.env.LOCALAPPDATA, 'Programs', 'Blockbench', 'resources', 'app.asar');
+    const archive = fs.readFileSync(asar);
+    const header = JSON.parse(archive.subarray(16, 16 + archive.readUInt32LE(12)));
+    const entry = header.files.dist.files['bundle.js.map'];
+    const start = 8 + archive.readUInt32LE(4) + Number(entry.offset);
+    const sourceMap = JSON.parse(archive.subarray(start, start + entry.size));
+    const sources = new Map(sourceMap.sources.map((name, i) => [name, sourceMap.sourcesContent[i]]));
+    const threeSource = sources.get('../node_modules/three/build/three.module.js');
+    THREE = await import('data:text/javascript;base64,' + Buffer.from(threeSource).toString('base64'));
+
+    const cache = new Map();
+    function load(id) {
+        if (!sources.has(id)) throw new Error('Missing source: ' + id);
+        if (cache.has(id)) return cache.get(id).exports;
+        const module = {exports: {}};
+        cache.set(id, module);
+        const resolve = name => {
+            if (name === 'pako') return load('../node_modules/pako/index.js');
+            if (name === 'readable-stream') return require('node:stream');
+            if (name === 'setimmediate') return {};
+            if (name === 'lie') return Promise;
+            if (name.startsWith('.')) {
+                const target = path.posix.normalize(path.posix.join(path.posix.dirname(id), name));
+                for (const candidate of [target, target + '.js', target + '/index.js']) {
+                    if (sources.has(candidate)) return load(candidate);
+                }
+            }
+            return require(name);
+        };
+        new Function('module', 'exports', 'require', sources.get(id))(module, module.exports, resolve);
+        return module.exports;
+    }
+    JSZip = load('../node_modules/jszip/lib/index.js');
+});
+
+function near(actual, expected, tolerance = 1e-7) {
+    assert.equal(actual.length, expected.length);
+    actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < tolerance, value + ' != ' + expected[i]));
+}
+
+function harness({duration = 0.021, badSample = false, scale = false, duplicate = false, cameraMissing = false, cameraAngle = Math.PI / 2} = {}) {
+    const scene = new THREE.Object3D();
+    const parent = new THREE.Object3D();
+    const weaponMesh = new THREE.Object3D();
+    const cameraMesh = new THREE.Object3D();
+    scene.add(parent, cameraMesh);
+    parent.add(weaponMesh);
+    weaponMesh.rotation.z = Math.PI / 4;
+    cameraMesh.position.set(4, 8, 12);
+    cameraMesh.rotation.y = Math.PI / 2;
+    const camera = {name: 'fp_camera', type: 'camera', mesh: cameraMesh, fov: 70, linked_preview: 'main', preview_controller: {updateGeometry() {}}};
+    const tex = {getUVWidth: () => 32, getUVHeight: () => 32};
+    const cubes = fixture.cubes.map((c, i) => {
+        const mesh = new THREE.Object3D();
+        weaponMesh.add(mesh);
+        return {name: 'cube' + i, type: 'cube', from: c.from, to: c.to, rotation: c.rotation || [0, 0, 0], inflate: 0, stretch: [1, 1, 1], mesh, faces: {south: {uv: c.south, rotation: c.faceRotation || 0, getTexture: () => tex}}};
+    });
+    const weapon = {name: 'weapon_mesh', origin: fixture.weapon.origin, mesh: weaponMesh, children: cubes};
+    const group = {name: 'weapon', mesh: parent};
+    const nodes = [group, weapon, camera, ...cubes];
+    for (const node of nodes) {
+        node.mesh.fix_position = node.mesh.position.clone();
+        node.mesh.fix_rotation = node.mesh.rotation.clone();
+    }
+    const animations = [{uuid: 'a', name: 'idle', playing: 'locked', getMaxLength: () => 0, animators: {}}, {uuid: 'b', name: duplicate ? 'idle' : 'attack_01', playing: true, getMaxLength: () => duration, animators: {}}];
+    const timeline = {time: 0.4, playing: true, last_frame_timecode: 0, animators: []};
+    const animation = {all: animations, selected: animations[1]};
+    const parser = {context: {animation: animations[0]}};
+    const originalValues = {position: [1, 2, 3]};
+    const animator = {MolangParser: parser, _last_values: originalValues,
+        showDefaultPose() {
+            for (const node of nodes) {
+                node.mesh.position.copy(node.mesh.fix_position);
+                node.mesh.rotation.copy(node.mesh.fix_rotation);
+                node.mesh.scale.set(1, 1, 1);
+            }
+        },
+        stackAnimations(clips, inLoop, blends, options) {
+            assert.equal(clips.length, 1);
+            assert.equal(options.effects, false);
+            assert.equal(camera.linked_preview, '');
+            const clip = clips[0];
+            clip.animators.temp = {uuid: 'temp'};
+            parser.context.animation = clip;
+            this._last_values.position = [0, 0, 0];
+            parent.position.set(4, 8, 12);
+            parent.rotation.y = Math.PI / 2;
+            if (clip.uuid === 'b') {
+                const p = timeline.time / duration;
+                cameraMesh.position.x += 16 * p;
+                cameraMesh.rotation.z = cameraAngle * p;
+                cameraMesh.fov = 70 + 5 * p;
+                if (scale && p > 0) weaponMesh.scale.set(2, 1, 1);
+                if (badSample && p > 0) cameraMesh.position.x = NaN;
+            }
+            scene.updateMatrixWorld(true);
+        }
+    };
+    parent.position.set(3, 4, 5);
+    cameraMesh.fov = 111;
+    scene.updateMatrixWorld(true);
+    const output = [], messages = [];
+    let plugin, action, dialog;
+    const sandbox = {THREE, JSZip, performance, console: {error() {}}, Project: {name: 'greatsword', texture_width: 16, texture_height: 16}, Modes: {animate: true},
+        BBPlugin: {register(id, options) {plugin = options;}},
+        Action: class {constructor(id, cfg) {action = this; Object.assign(this, cfg);} delete() {}},
+        MenuBar: {addAction() {}}, Dialog: class {constructor(idOrOptions, options) {dialog = options || idOrOptions;} show() {}},
+        Blockbench: {export(options) {output.push(options);}, showMessageBox(options) {messages.push(options.message);}, showQuickMessage() {}},
+        Group: {all: [group, weapon]}, Outliner: {elements: cameraMissing ? cubes : [camera, ...cubes]}, OutlinerElement: {types: {camera: function CameraElement() {}}},
+        Animation: animation, Animator: animator, Timeline: timeline, Canvas: {scene}
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'heavy_metal_exporter.js'), 'utf8'), sandbox);
+    plugin.onload();
+    async function run(choice = 'b') {
+        action.click();
+        if (dialog) await dialog.onConfirm({animation: choice});
+        for (let i = 0; i < 100 && !output.length && !messages.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
+        return {output, messages};
+    }
+    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes};
+}
+
+test('uniform endpoints, center position, and independent camera transforms', async () => {
+    const h = harness();
+    const {output, messages} = await h.run();
+    assert.deepEqual(messages, []);
+    const clip = JSON.parse(output[0].content);
+    assert.equal(clip.duration, 0.021);
+    assert.equal(clip.frames.length, 3);
+    near(clip.frames[0].position, [0, Math.sqrt(2) * 9.5 / 16, 1 / 16]);
+    near(clip.frames[0].rotation, [0, 0, Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)]);
+    near(clip.frames[0].cameraPosition, [0, 0, 0]);
+    near(clip.frames[0].cameraRotation, [0, 0, 0, 1]);
+    assert.equal(clip.frames[1].cameraFovOffset, 2.5);
+    near(clip.frames[2].cameraPosition, [0, 0, 1]);
+    near(clip.frames[2].cameraRotation, [0, 0, Math.SQRT1_2, Math.SQRT1_2]);
+    near(clip.frames[2].position, [Math.sqrt(2) * 9.5 / 16, 0, -15 / 16]);
+    near(clip.frames[2].rotation, [0, 0, -Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)]);
+    assert.equal(clip.frames[2].cameraFovOffset, 5);
+    assert.equal(h.timeline.time, 0.4);
+    assert.equal(h.timeline.playing, true);
+    assert.equal(h.animation.selected, h.animations[1]);
+    assert.equal(h.animations[0].playing, 'locked');
+    assert.deepEqual(h.animations.map(a => Object.keys(a.animators)), [[], []]);
+    near(h.parent.position.toArray(), [3, 4, 5]);
+    assert.equal(h.cameraMesh.fov, 111);
+    assert.equal(h.camera.linked_preview, 'main');
+    assert.equal(h.parser.context.animation, h.animations[0]);
+    assert.deepEqual(h.animator._last_values.position, [1, 2, 3]);
+});
+
+test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV', async () => {
+    const h = harness({duration: 2});
+    h.animations.reverse();
+    const {output, messages} = await h.run('all');
+    assert.deepEqual(messages, []);
+    assert.equal(output.length, 1);
+    assert.equal(output[0].savetype, 'zip');
+    const zip = await JSZip.loadAsync(await output[0].content.arrayBuffer());
+    assert.deepEqual(Object.keys(zip.files).sort(), ['attack_01.json', 'idle.json']);
+    const idle = JSON.parse(await zip.file('idle.json').async('string'));
+    assert.equal(idle.duration, 0);
+    assert.equal(idle.frames.length, 1);
+    assert.equal(idle.frames[0].cameraFovOffset, 0);
+    const attack = JSON.parse(await zip.file('attack_01.json').async('string'));
+    assert.equal(attack.frames.length, 121);
+});
+
+test('invalid sampled transforms, duplicate names, and missing camera do not export partial files', async () => {
+    for (const [options, expected] of [
+        [{badSample: true}, /non-finite transform/],
+        [{scale: true}, /animated scale/],
+        [{duplicate: true}, /Duplicate animation filename/],
+        [{cameraMissing: true}, /fp_camera/]
+    ]) {
+        const h = harness(options);
+        const {output, messages} = await h.run('all');
+        assert.equal(output.length, 0);
+        assert.equal(messages.length, 1);
+        assert.match(messages[0], expected);
+        assert.equal(h.timeline.time, 0.4);
+        assert.equal(h.timeline.playing, true);
+        assert.equal(h.camera.linked_preview, 'main');
+        assert.equal(h.cameraMesh.fov, 111);
+        near(h.parent.position.toArray(), [3, 4, 5]);
+        assert.deepEqual(h.animations.map(a => Object.keys(a.animators)), [[], []]);
+    }
+});
+
+test('UV disagreement must not silently export a wrong visual center', async () => {
+    const h = harness();
+    h.cubes[0].faces.south.uv = [25, 0, 31, 6];
+    const {output, messages} = await h.run();
+    assert.equal(output.length, 0);
+    assert.equal(messages.length, 1);
+    assert.match(messages[0], /inconsistent texture center/);
+});
+
+test('quaternions keep adjacent samples on the same hemisphere through a full turn', async () => {
+    const h = harness({duration: 3, cameraAngle: 2 * Math.PI});
+    const {output, messages} = await h.run();
+    assert.deepEqual(messages, []);
+    const clip = JSON.parse(output[0].content);
+    assert.equal(clip.frames.length, 181);
+    for (const field of ['rotation', 'cameraRotation']) {
+        for (let i = 0; i < clip.frames.length; i++) {
+            const q = clip.frames[i][field];
+            assert.ok(Math.abs(q.reduce((sum, value) => sum + value * value, 0) - 1) < 1e-7);
+            if (i > 0)
+                assert.ok(q.reduce((dot, value, j) => dot + value * clip.frames[i - 1][field][j], 0) >= 0);
+        }
+    }
+});
