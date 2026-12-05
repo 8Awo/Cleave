@@ -8,11 +8,13 @@ import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
 import com.dh.heavymetal.network.AttackRequestPayload;
+import com.dh.heavymetal.network.HitFeedbackPayload;
 import com.dh.heavymetal.registry.ModItems;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -270,5 +272,25 @@ public final class HeavyMetalClient {
             return 0.0f;
 
         return (float) (dy * 20.0);
+    }
+
+    public static void onHitFeedback(HitFeedbackPayload payload) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || payload.hitCount() <= 0)
+            return;
+
+        syncController(player);
+        if (controller == null)
+            return;
+
+        boolean matchingAttack = switch (payload.attackIndex()) {
+            case 1 -> combatPhase == Phase.ATTACK_01;
+            case 2 -> combatPhase == Phase.ATTACK_02;
+            default -> false;
+        };
+        if (!matchingAttack)
+            return;
+
+        player.displayClientMessage(Component.literal("Hit: " + payload.hitCount()), true);
     }
 }

@@ -28,23 +28,32 @@ public final class GreatswordHitbox {
         );
     }
 
-    public static void attack(ServerPlayer player, GreatswordAttack attack) {
+    public static int attack(ServerPlayer player, GreatswordAttack attack) {
         AABB box = createBox(player, attack);
         PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(box));
 
         Vec3 forward = player.getLookAngle();
-        List<LivingEntity> targets = player.level().getEntitiesOfClass(
-                LivingEntity.class,
-                box,
-                target -> isValidTarget(player, target, forward)
-        );
+        List<LivingEntity> targets = player.level().getEntitiesOfClass(LivingEntity.class, box, target -> isValidTarget(player, target, forward));
 
         float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
         damage *= attack.damageMultiplier;
 
+        int hitCount = 0;
         for (LivingEntity target : targets) {
-            target.hurt(player.damageSources().playerAttack(player), damage);
+            float previousHealth = target.getHealth();
+            float previousAbsorption = target.getAbsorptionAmount();
+
+            boolean accepted = target.hurt(player.damageSources().playerAttack(player), damage);
+            if (!accepted)
+                continue;
+
+            boolean healthLost = target.getHealth() < previousHealth;
+            boolean absorptionLost = target.getAbsorptionAmount() < previousAbsorption;
+            if (healthLost || absorptionLost)
+                hitCount++;
         }
+
+        return hitCount;
     }
 
     private static boolean isValidTarget(ServerPlayer player, LivingEntity target, Vec3 forward) {

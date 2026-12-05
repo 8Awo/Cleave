@@ -9,7 +9,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class  ModNetworking {
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("2");
         registrar.playToServer(
                 AttackRequestPayload.TYPE,
                 AttackRequestPayload.STREAM_CODEC,
@@ -29,6 +29,11 @@ public final class  ModNetworking {
                 CombatStatePayload.TYPE,
                 CombatStatePayload.STREAM_CODEC,
                 (payload, context) -> HeavyMetalClient.onCombatPhase(payload.phase())
+        );
+        registrar.playToClient(
+                HitFeedbackPayload.TYPE,
+                HitFeedbackPayload.STREAM_CODEC,
+                (payload, context) -> HeavyMetalClient.onHitFeedback(payload)
         );
     }
 }

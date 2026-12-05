@@ -1,6 +1,7 @@
 package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.network.CombatStatePayload;
+import com.dh.heavymetal.network.HitFeedbackPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -40,8 +41,11 @@ public final class GreatswordCombatController {
         if (state == State.ATTACK) {
             if (!hitExecuted && elapsed >= attack.hitTick) {
                 hitExecuted = true;
-                if (!cancelled)
-                    GreatswordHitbox.attack(player, attack);
+                if (!cancelled) {
+                    int hitCount = GreatswordHitbox.attack(player, attack);
+                    if (hitCount > 0)
+                        onSuccessfulHit(player, hitCount);
+                }
             }
 
             if (elapsed >= attack.durationTicks) {
@@ -61,6 +65,11 @@ public final class GreatswordCombatController {
 
             sendPhase(player, CombatStatePayload.Phase.IDLE);
         }
+    }
+
+    private void onSuccessfulHit(ServerPlayer player, int hitCount) {
+        int attackIndex = attack == GreatswordAttack.FIRST ? 1 : 2;
+        PacketDistributor.sendToPlayer(player, new HitFeedbackPayload(attackIndex, hitCount));
     }
 
     public void requestAttack(ServerPlayer player) {
