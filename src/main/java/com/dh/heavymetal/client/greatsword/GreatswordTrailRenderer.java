@@ -12,13 +12,23 @@ import net.minecraft.util.Mth;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class GreatswordTrailRenderer {
     private static final float CENTER_RATIO = 0.85F;
-    private static final float HALF_WIDTH = 0.12F;
-    private static final float EPSILON = 0.000001F;
+    private static final float MIN_HALF_WIDTH = 0.055F;
+    private static final float MAX_HALF_WIDTH = 0.18F;
+
+    private static final float HEAD_TAPER_TIME = 0.035F;
+    private static final float TAIL_TAPER_TIME = 0.045F;
+
+    private static final float MIN_SPEED = 2.0F;
+    private static final float MAX_SPEED = 15.0F;
+    private static final float EPSILON = 0.00001F;
 
     private record TrailPoint(BladeRig.Segment segment, float u, float life) {}
-    private record CenterPoint(Vector3f position, float u, float life) {}
+    private record CenterPoint(Vector3f position, float time, float u, float life) {}
 
     public static void render(PoseStack poseStack, MultiBufferSource buffers, WeaponTrail trail, ViewmodelAnimation.Pose pose, double nowTick) {
         Quaternionf inverseCamera = new Quaternionf(pose.cameraRotation()).invert();
@@ -46,26 +56,24 @@ public final class GreatswordTrailRenderer {
     }
 
     private static void renderWindow(PoseStack poseStack, MultiBufferSource buffers, ViewmodelAnimation.Clip clip, Vector3f cameraPosition, Quaternionf inverseCamera, float from, float to, float nowTime) {
-        int steps = Math.max(1, Mth.ceil((to - from) * WeaponTrail.SAMPLE_RATE));
-        CenterPoint[] points = new CenterPoint[steps + 1];
-        for (int i = 0; i <= steps; i++) {
-            float time = Mth.lerp((float) i / steps, from, to);
-            points[i] = sampleCenter(clip, cameraPosition, inverseCamera, time, nowTime);
-        }
-
+        List<CenterPoint> points = collectPoints(clip, cameraPosition, inverseCamera, from, to, nowTime);
         VertexConsumer consumer = buffers.getBuffer(HeavyMetalRenderTypes.WEAPON_TRAIL);
         PoseStack.Pose matrix = poseStack.last();
 
         Vector3f previousSide = null;
         TrailPoint previousSection = null;
 
-        for (int i = 0; i <= steps; i++) {
-            Vector3f previous = points[Math.max(0, i - 1)].position();
-            Vector3f center = points[i].position();
-            Vector3f next = points[Math.min(steps, i + 1)].position();
+        for (int i = 0; i < points.size(); i++) {
+            CenterPoint previous = points.get(Math.max(0, i - 1));
+            CenterPoint current = points.get(i);
+            CenterPoint next = points.get(Math.min(points.size() - 1, i + 1));
 
-            Vector3f side = calculateSide(previous, center, next, previousSide);
-            TrailPoint section = createSection(points[i], side);
+            Vector3f side = calculateSide(previous.position(), current.position(), next.position(), previousSide);
+
+            float speed = calculateSpeed(previous, current, next);
+            float taper = calculateTaper(current.time(), from, to);
+            float width = calculateWidth(speed, taper);
+            TrailPoint section = createSection(current, side, width);
             if (previousSection != null)
                 emitQuad(consumer, matrix, previousSection, section);
 
@@ -84,7 +92,7 @@ public final class GreatswordTrailRenderer {
         float life = 1.0f - Mth.clamp(age / WeaponTrail.LIFETIME, 0.0f, 1.0f);
         float u = time / clip.duration();
 
-        return new CenterPoint(center, u, life);
+        return new CenterPoint(center, time, u, life);
     }
 
     private static Vector3f calculateSide(Vector3f previous, Vector3f center, Vector3f next, Vector3f previousSide) {
@@ -116,8 +124,8 @@ public final class GreatswordTrailRenderer {
         return side;
     }
 
-    private static TrailPoint createSection(CenterPoint point, Vector3f side) {
-        Vector3f offset = new Vector3f(side).mul(HALF_WIDTH);
+    private static TrailPoint createSection(CenterPoint point, Vector3f side, float halfWidth) {
+        Vector3f offset = new Vector3f(side).mul(halfWidth);
         Vector3f left = new Vector3f(point.position()).sub(offset);
         Vector3f right = new Vector3f(point.position()).add(offset);
 
@@ -138,5 +146,63 @@ public final class GreatswordTrailRenderer {
 
     private static void vertex(VertexConsumer consumer, PoseStack.Pose matrix, Vector3f position, float u, float v, float life) {
         consumer.addVertex(matrix, position).setUv(u, v).setColor(1.0f, 1.0f, 1.0f, life);
+    }
+
+    private static List<CenterPoint> collectPoints(ViewmodelAnimation.Clip clip, Vector3f cameraPosition, Quaternionf inverseCamera, float from, float to, float nowTime) {
+        List<CenterPoint> points = new ArrayList<>();
+        points.add(sampleCenter(clip, cameraPosition, inverseCamera, from, nowTime));
+
+        int first = Mth.floor(from * WeaponTrail.SAMPLE_RATE) + 1;
+        for (int i = first; ; i++) {
+            float time = (float) i / WeaponTrail.SAMPLE_RATE;
+            if (time >= to - EPSILON)
+                break;
+            if (time > from + EPSILON)
+                points.add(sampleCenter(clip, cameraPosition, inverseCamera, time, nowTime));
+        }
+
+        if (points.size() == 1) {
+            float middle = (from + to) * 0.5F;
+            points.add(sampleCenter(clip, cameraPosition, inverseCamera, middle, nowTime));
+        }
+
+        points.add(sampleCenter(clip, cameraPosition, inverseCamera, to, nowTime));
+        return points;
+    }
+
+    private static float calculateWidth(float speed, float taper) {
+        float t = smoothstep((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED));
+        float width = Mth.lerp(t, MIN_HALF_WIDTH, MAX_HALF_WIDTH);
+
+        return width * taper;
+    }
+
+    private static float calculateSpeed(CenterPoint previous, CenterPoint current, CenterPoint next) {
+        float deltaTime = next.time() - previous.time();
+        if (deltaTime <= EPSILON)
+            return 0.0f;
+
+        float distance = previous.position().distance(current.position()) + current.position().distance(next.position());
+        return distance / deltaTime;
+    }
+
+    private static float smoothstep(float value) {
+        float t = Mth.clamp(value, 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    }
+
+    private static float calculateTaper(float time, float from, float to) {
+        float duration = to - from;
+
+        if (duration <= EPSILON)
+            return 0.0f;
+
+        float headDuration = Math.min(HEAD_TAPER_TIME, duration * 0.5f);
+        float tailDuration = Math.min(TAIL_TAPER_TIME, duration * 0.5f);
+
+        float head = smoothstep((to - time) / headDuration);
+        float tail = smoothstep((time - from) / tailDuration);
+
+        return head * tail;
     }
 }

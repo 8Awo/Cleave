@@ -15,8 +15,8 @@ void main() {
     float wave = sin(u * 80.0 - age * 7.0) * 0.025
     + sin(u * 173.0 + age * 12.0) * 0.012;
 
-    float center = 0.5 + wave;
-    float width = 0.8 * pow(life, 0.65);
+    float center = 0.5 + wave * life;
+    float width = 0.8 * sqrt(life);
 
     if (life <= 0.01 || abs(v - center) > width * 0.5)
     discard;
