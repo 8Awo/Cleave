@@ -41,7 +41,7 @@ public final class ViewmodelArmRenderer {
         ModelPart armPart = root.getChild(right ? "right_arm" : "left_arm");
         ModelPart sleevePart = root.getChild(right ? "right_sleeve" : "left_sleeve");
 
-        float centerX = (right ? -1.0f : 1.0f) * (slim ? 0.5f : 1.0f);
+        float centerX = (right ? 1.0f : -1.0f) * (slim ? 0.5f : 1.0f);
         poseStack.pushPose();
         try {
             poseStack.translate(pose.position().x, pose.position().y, pose.position().z);
