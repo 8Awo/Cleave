@@ -24,7 +24,8 @@ public final class AnimationController {
         SPRINT,
         AIRBORNE,
         ATTACK,
-        RECOVERY
+        RECOVERY,
+        GUARD
     }
 
     private final ViewmodelAnimation.Clips clips;
@@ -76,8 +77,13 @@ public final class AnimationController {
             case WALK -> clips.walk();
             case SPRINT -> clips.sprint();
             case AIRBORNE -> clips.airborne();
+            case GUARD -> clips.guard();
             case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
+    }
+
+    private static boolean isLooping(State state) {
+        return isLocomotion(state) || state == State.GUARD;
     }
 
     private static boolean isLocomotion(State state) {
@@ -102,7 +108,7 @@ public final class AnimationController {
         active.updateEvents(nowTick, notifyHandler, stateHandler);
 
         ViewmodelAnimation.Pose source = sample(nowTick);
-        AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLocomotion(next));
+        AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLooping(next));
         if (isGait(state) && isGait(next) && active.clip().duration() > 0.0F) {
             float phase = active.getTime(nowTick) / active.clip().duration();
             target.seek(nowTick, phase * clip.duration());
@@ -143,7 +149,7 @@ public final class AnimationController {
         return ViewmodelAnimation.Pose.blend(blendFrom, target, alpha);
     }
 
-    public void tick(double nowTick, float speed, boolean sprinting, boolean grounded) {
+    public void tick(double nowTick, float speed, boolean sprinting, boolean grounded, boolean guarding) {
         active.updateEvents(nowTick, notifyHandler, stateHandler);
 
         if (grounded) {
@@ -156,6 +162,17 @@ public final class AnimationController {
         State desired = grounded || clips.airborne() == null ? lastGroundedLocomotion : State.AIRBORNE;
         if (state == State.ATTACK || state == State.RECOVERY)
             return;
+
+        if (guarding) {
+            if (state != State.GUARD)
+                transitionTo(State.GUARD, nowTick, 5.0);
+            return;
+        }
+
+        if (state == State.GUARD) {
+            transitionTo(desired, nowTick, 4.0);
+            return;
+        }
 
         if (!isLocomotion(state) && !active.isFinished(nowTick))
             return;

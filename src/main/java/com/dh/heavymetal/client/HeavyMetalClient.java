@@ -199,10 +199,14 @@ public final class HeavyMetalClient {
 
         if (controller == null)
             return;
-        controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround());
+        controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround(), isGuarding(player));
 
         AnimationController.State state = controller.getState();
-        boolean enabled = state != AnimationController.State.ATTACK && state != AnimationController.State.RECOVERY && state != AnimationController.State.EQUIP;
+
+        boolean enabled = state != AnimationController.State.ATTACK
+                && state != AnimationController.State.RECOVERY
+                && state != AnimationController.State.EQUIP
+                && state != AnimationController.State.GUARD;
         INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled);
     }
 
@@ -237,6 +241,31 @@ public final class HeavyMetalClient {
         float correction = (corrected - event.getFovModifier()) * effectScale;
 
         event.setNewFovModifier(event.getNewFovModifier() + correction);
+    }
+
+    private static boolean isGuarding(LocalPlayer player) {
+        return player != null && player.isUsingItem() && player.getUseItem().is(ModItems.GREATSWORD.get());
+    }
+
+    public static float getRotationRelease(LocalPlayer player) {
+        GreatswordAttack attack = switch (combatPhase) {
+            case ATTACK_01 -> GreatswordAttack.FIRST;
+            case ATTACK_02 -> GreatswordAttack.SECOND;
+            default -> null;
+        };
+
+        if (attack == null)
+            return 1.0F;
+
+        float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+        float elapsed = player.tickCount - combatPhaseTick + partialTick;
+
+        float start = attack.hitTick;
+        float end = attack.getSwingEndTick() + 1.0F;
+
+        float t = Mth.clamp((elapsed - start) / (end - start), 0.0F, 1.0F);
+
+        return t * t * (3.0F - 2.0F * t);
     }
 
     public static void onCombatPhase(Phase phase) {

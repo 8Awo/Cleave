@@ -55,7 +55,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     public record ArmFrame(float[] position, float[] rotation) {};
     public record ArmPose(Vector3f position, Quaternionf rotation) {};
-    public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint, Clip airborne, Clip attack2, Clip recovery1, Clip recovery2) {
+    public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint, Clip airborne, Clip attack2, Clip recovery1, Clip recovery2, Clip guard) {
         public Clip attack(int index) {
             return switch (index) {
                 case 1 -> attack;
@@ -188,7 +188,8 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
                     load(manager, "airborne"),
                     loadAction(manager, "attack_02"),
                     loadAction(manager, "recovery_01"),
-                    loadAction(manager, "recovery_02")
+                    loadAction(manager, "recovery_02"),
+                    loadAction(manager, "guard_idle")
             );
         } catch (Exception e) {
             LOGGER.error("Failed to load greatsword animations", e);

@@ -4,8 +4,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 public record GreatswordAim(float yaw, float pitch) {
-    public static final float MAX_YAW = 40.0F;
-    public static final float MAX_PITCH = 30.0F;
+    public static final float MAX_YAW = 20.0F;
+    public static final float MAX_PITCH = 15.0F;
 
     public GreatswordAim clamp(float targetYaw, float targetPitch) {
         float yawOffset = Mth.wrapDegrees(targetYaw - yaw);

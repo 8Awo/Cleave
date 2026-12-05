@@ -51,4 +51,13 @@ public final class GreatswordCombat {
         if (player instanceof ServerPlayer serverPlayer)
             GreatswordMovement.clear(serverPlayer);
     }
+
+    public static boolean canStartGuard(ServerPlayer player) {
+        if (!canAttack(player))
+            return false;
+
+        GreatswordCombatController controller = CONTROLLERS.get(player);
+
+        return controller == null || controller.isIdle();
+    }
 }
