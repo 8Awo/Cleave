@@ -200,7 +200,7 @@ test('both arms use their cube centers and independently animated group rotation
 
 test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV', async () => {
     const h = harness({duration: 2});
-    h.animations[1].markers = [{name: 'hm:sound', time: 0.45}];
+    h.animations[1].markers = [{name: 'sound', time: 0.45}];
     h.animations.reverse();
     const {output, messages} = await h.run('all');
     assert.deepEqual(messages, []);
@@ -229,15 +229,16 @@ test('batch uses separate JSON files in one ZIP; idle does not inherit stale FOV
 test('timed markers export sorted notifies and paired state windows without modifying the marker list', async () => {
     const h = harness({duration: 1.375});
     const markers = [
-        {name: 'hm:hit_start', time: 0.9},
-        {name: 'hm:trail_end', time: 1},
-        {name: 'hm:sound + hit_start', time: 0.5},
-        {name: 'hm:hit_end', time: 0.9},
+        {name: 'hit_start', time: 0.9},
+        {name: 'trail_end', time: 1},
+        {name: 'sound + hit_start', time: 0.5},
+        {name: 'hit_end', time: 0.9},
         {name: 'hm:hit_end', time: 1.1},
-        {name: 'hm:trail_start', time: 0.4},
+        {name: 'trail_start', time: 0.4},
         {name: 'hm:sound', time: 1.375},
-        {name: 'hm:sound', time: 0},
-        {name: 'reference only', time: 2}
+        {name: 'sound', time: 0},
+        {name: 'reference only', time: 2},
+        {name: 'reference + notes', time: 2}
     ];
     h.animations[1].markers = markers;
     const original = structuredClone(markers);
@@ -263,6 +264,10 @@ test('invalid timed markers fail before any clip is baked or exported', async ()
     for (const [markers, expected] of [
         [[{name: 'hm:hit', time: 0.1}], /Unknown event.*hit/],
         [[{name: 'hm:sound+', time: 0.1}], /Unknown event/],
+        [[{name: 'sound+unknown', time: 0.1}], /Unknown event.*unknown/],
+        [[{name: 'sound', time: 2}], /Invalid event time/],
+        [[{name: 'hit_end', time: 0.2}], /Missing state start.*hit/],
+        [[{name: 'trail_start', time: 0.5}], /Unclosed notify states.*trail/],
         [[{name: 'hm:sound', time: NaN}], /Invalid event time/],
         [[{name: 'hm:sound', time: -0.1}], /Invalid event time/],
         [[{name: 'hm:sound', time: 2}], /Invalid event time/],

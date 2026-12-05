@@ -13,6 +13,7 @@ public final class AnimationController {
     private static final double SPRINT_BLEND_TICKS = 12.0;
 
     private static final double INPUT_BUFFER_TICKS = 10.0;
+    private static final double RECOVERY_CHAIN_TICKS = 6.0;
     private static final double ATTACK_CHAIN_BLEND_TICKS = 4.0;
     private static final double RECOVERY_ENTER_BLEND_TICKS = 4.0;
     private static final double RECOVERY_EXIT_BLEND_TICKS = 6.0;
@@ -233,7 +234,11 @@ public final class AnimationController {
         }
 
         if (state == State.RECOVERY && !active.isFinished(nowTick)) {
-            if (attackIndex == 2)
+            if (attackIndex != 1)
+                return false;
+
+            double elapsedTicks = active.getTime(nowTick) * 20.0;
+            if (elapsedTicks >= RECOVERY_CHAIN_TICKS)
                 return false;
 
             startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);

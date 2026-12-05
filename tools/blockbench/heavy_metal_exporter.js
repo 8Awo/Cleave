@@ -165,18 +165,25 @@
     function exportEvents(animation, duration) {
         const commands = [];
         const label = animation.name + ': ';
+        const statePattern = /^(hit|trail)_(start|end)$/;
         for (const marker of animation.markers ?? []) {
-            if (typeof marker?.name !== 'string' || !marker.name.startsWith('hm:'))
+            if (typeof marker?.name !== 'string')
                 continue;
+            const name = marker.name.trim();
+            const prefixed = name.startsWith('hm:');
+            const tokens = (prefixed ? name.slice(3) : name).split('+').map(value => value.trim());
+            if (!prefixed && !tokens.some(command => command === 'sound' || statePattern.test(command)))
+                continue;
+
             const time = marker.time;
             requireCondition(Number.isFinite(time) && time >= 0 && time <= duration, label + 'Invalid event time.');
 
-            for (const command of marker.name.slice(3).split('+').map(value => value.trim())) {
+            for (const command of tokens) {
                 if (command === 'sound') {
                     commands.push({type: 'sound', action: 'notify', time});
                     continue;
                 }
-                const match = /^(hit|trail)_(start|end)$/.exec(command);
+                const match = statePattern.exec(command);
                 requireCondition(match, label + 'Unknown event: ' + command);
                 const [, type, action] = match;
                 commands.push({type, action, time});
@@ -366,7 +373,7 @@
         author: 'HeavyMetal',
         icon: 'movie',
         description: 'Bake weapon, arms, camera and timed animation events into HeavyMetal viewmodel clips at 60 Hz.',
-        version: '1.2.0',
+        version: '1.2.1',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],
