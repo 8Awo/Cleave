@@ -39,22 +39,14 @@ public final class GreatswordHitbox {
         damage *= attack.damageMultiplier;
 
         int hitCount = 0;
+
         for (LivingEntity target : targets) {
             AABB targetBox = target.getBoundingBox();
-            float previousHealth = target.getHealth();
-            float previousAbsorption = target.getAbsorptionAmount();
-
-            boolean accepted = target.hurt(player.damageSources().playerAttack(player), damage);
-            if (!accepted)
+            if (!GreatswordKnockback.hurt(player, target, attack, damage))
                 continue;
 
-            boolean healthLost = target.getHealth() < previousHealth;
-            boolean absorptionLost = target.getAbsorptionAmount() < previousAbsorption;
-            if (healthLost || absorptionLost) {
-                hitCount++;
-
-                GreatswordImpactEffects.spawn(player, targetBox);
-            }
+            hitCount++;
+            GreatswordImpactEffects.spawn(player, targetBox);
         }
 
         return hitCount;
