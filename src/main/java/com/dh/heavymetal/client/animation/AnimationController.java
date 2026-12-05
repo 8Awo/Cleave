@@ -23,6 +23,9 @@ public final class AnimationController {
     private State state;
     private AnimationPlayer active;
 
+    private State lastGroundedLocomotion = State.IDLE;
+    private float lastGroundedSpeed;
+
     private ViewmodelAnimation.Pose blendFrom;
     private double blendStartTick;
     private double blendDurationTicks;
@@ -104,22 +107,29 @@ public final class AnimationController {
     }
 
     public void tick(double nowTick, float speed, boolean sprinting, boolean grounded) {
-        moving = grounded && (moving ? speed > 0.12f : speed > 0.25f);
+        if (grounded) {
+            moving = moving ? speed > 0.12F : speed > 0.25F;
+            lastGroundedLocomotion = getLocomotionState(sprinting);
+            lastGroundedSpeed = speed;
+        }
+
         if (!isLocomotion(state) && !active.isFinished(nowTick))
             return;
 
-        State desired = getLocomotionState(sprinting);
+        State desired = lastGroundedLocomotion;
         if (state != desired) {
             double blendTicks = isGait(state) && isGait(desired) ? SPRINT_BLEND_TICKS : LOCOMOTION_BLEND_TICKS;
             transitionTo(desired, nowTick, blendTicks);
         }
 
+        float locomotionSpeed = grounded ? speed : lastGroundedSpeed;
         float targetRate = switch (state) {
-            case WALK -> Math.clamp(speed / WALK_SPEED, 0.35f, 2.0f);
-            case SPRINT -> Math.clamp(speed / SPRINT_SPEED, 0.35f, 2.0f);
-            default -> 1.0f;
+            case WALK -> Math.clamp(locomotionSpeed / WALK_SPEED, 0.35F, 2.0F);
+            case SPRINT -> Math.clamp(locomotionSpeed / SPRINT_SPEED, 0.35F, 2.0F);
+            default -> 1.0F;
         };
-        float rate = Mth.lerp(0.35f, active.playbackRate(), targetRate);
+
+        float rate = Mth.lerp(0.35F, active.playbackRate(), targetRate);
         active.setPlaybackRate(nowTick, rate);
     }
 

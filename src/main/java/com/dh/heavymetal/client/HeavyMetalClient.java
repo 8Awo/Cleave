@@ -56,7 +56,8 @@ public final class HeavyMetalClient {
         }
 
         float roll = INERTIA.getRoll(event.getPartialTick());
-        GreatswordHandRenderer.render(event, player, pose, roll);
+        float pitch = INERTIA.getPitch(event.getPartialTick());
+        GreatswordHandRenderer.render(event, player, pose, roll, pitch);
     }
 
     @SubscribeEvent
@@ -113,7 +114,7 @@ public final class HeavyMetalClient {
 
         AnimationController.State state = controller.getState();
         boolean enabled = state != AnimationController.State.ATTACK && state != AnimationController.State.EQUIP;
-        INERTIA.tick(getLateralSpeed(player), enabled);
+        INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), enabled);
     }
 
     private static void syncController(LocalPlayer player) {
@@ -161,5 +162,18 @@ public final class HeavyMetalClient {
         double rightZ = -Mth.sin(yaw);
 
         return (float) ((dx * rightX + dz * rightZ) * 20.0);
+    }
+
+    private static float getForwardSpeed(LocalPlayer player) {
+        double dx = player.getX() - player.xo;
+        double dz = player.getZ() - player.zo;
+        if (dx * dx + dz * dz > 1.0)
+            return 0.0F;
+
+        float yaw = player.getYRot() * Mth.DEG_TO_RAD;
+        double forwardX = -Mth.sin(yaw);
+        double forwardZ = Mth.cos(yaw);
+
+        return (float) ((dx * forwardX + dz * forwardZ) * 20.0);
     }
 }

@@ -16,14 +16,14 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 public final class GreatswordHandRenderer {
-    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose, float roll) {
+    public static void render(RenderHandEvent event, LocalPlayer player, ViewmodelAnimation.Pose pose, float roll, float pitch) {
         Vector3f position = pose.position();
         event.setCanceled(true);
 
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
         try {
-            applyInertia(poseStack, pose, roll);
+            applyInertia(poseStack, pose, roll, pitch);
             poseStack.pushPose();
             try {
                 poseStack.translate(position.x, position.y, position.z);
@@ -41,17 +41,24 @@ public final class GreatswordHandRenderer {
         ViewmodelArmRenderer.render(poseStack, event.getMultiBufferSource(), player, HumanoidArm.LEFT, pose.leftArm(), event.getPackedLight());
     }
 
-    private static void applyInertia(PoseStack poseStack, ViewmodelAnimation.Pose pose, float roll) {
-        if (Math.abs(roll) < 0.001F || pose.rightArm() == null)
+    private static void applyInertia(PoseStack poseStack, ViewmodelAnimation.Pose pose, float roll, float pitch) {
+        if (pose.rightArm() == null)
+            return;
+
+        if (Math.abs(roll) < 0.001F && Math.abs(pitch) < 0.001F)
             return;
 
         ViewmodelAnimation.ArmPose arm = pose.rightArm();
+
         Vector3f pivot = new Vector3f(0.0F, 4.0F / 16.0F, 0.0F)
                 .rotate(arm.rotation())
                 .add(arm.position());
 
         poseStack.translate(pivot.x, pivot.y, pivot.z);
+
         poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
+        poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
+
         poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
     }
 }
