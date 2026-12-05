@@ -3,84 +3,151 @@ package com.dh.heavymetal.client.animation;
 import net.minecraft.util.Mth;
 
 public final class AnimationController {
+    private static final float WALK_SPEED = 4.3F;
+    private static final float SPRINT_SPEED = 5.6F;
+
     private static final double ATTACK_BLEND_TICKS = 2.0;
-    private static final double RECOVERY_BLEND_TICKS = 3.0;
+    private static final double LOCOMOTION_BLEND_TICKS = 3.0;
+    private static final double SPRINT_BLEND_TICKS = 4.0;
 
     public enum State {
+        EQUIP,
         IDLE,
-        ATTACK,
-        RECOVERY
+        WALK,
+        SPRINT,
+        ATTACK
     }
 
     private final ViewmodelAnimation.Clips clips;
-    private final AnimationPlayer idle;
 
-    private AnimationPlayer attack;
-    private ViewmodelAnimation.Pose entryPose;
+    private State state;
+    private AnimationPlayer active;
+
+    private ViewmodelAnimation.Pose blendFrom;
+    private double blendStartTick;
+    private double blendDurationTicks;
+
+    private boolean moving;
 
     public AnimationController(ViewmodelAnimation.Clips clips, double nowTick) {
         this.clips = clips;
-        this.idle = new AnimationPlayer(clips.idle(), nowTick, true);
+        if (clips.equip() != null && clips.equip().duration() > 0.0f) {
+            state = State.EQUIP;
+            active = new AnimationPlayer(clips.equip(), nowTick, false);
+        } else {
+            state = State.IDLE;
+            active = new AnimationPlayer(clips.idle(), nowTick, true);
+        }
     }
 
     public ViewmodelAnimation.Clips clips() {
         return clips;
     }
 
-    public State getState(double nowTick) {
-        if (attack == null)
+    public State getState() {
+        return state;
+    }
+
+    private ViewmodelAnimation.Clip getClip(State state) {
+        return switch (state) {
+            case EQUIP -> clips.equip();
+            case IDLE -> clips.idle();
+            case WALK -> clips.walk();
+            case SPRINT -> clips.sprint();
+            case ATTACK -> clips.attack();
+        };
+    }
+
+    private static boolean isLocomotion(State state) {
+        return state == State.IDLE || state == State.WALK || state == State.SPRINT;
+    }
+
+    private static boolean isGait(State state) {
+        return state == State.WALK || state == State.SPRINT;
+    }
+
+    private void transitionTo(State next, double nowTick, double durationTicks) {
+        if (state == next)
+            return;
+
+        ViewmodelAnimation.Clip clip = getClip(next);
+        if (clip == null)
+            return;
+
+        ViewmodelAnimation.Pose source = sample(nowTick);
+        AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLocomotion(next));
+
+        if (isGait(state) && isGait(next) && active.clip().duration() > 0.0f) {
+            float phase = active.getTime(nowTick) / active.clip().duration();
+            target.seek(nowTick, phase * clip.duration());
+        }
+
+        blendFrom = source;
+        blendStartTick = nowTick;
+        blendDurationTicks = durationTicks;
+
+        active = target;
+        state = next;
+    }
+
+    public ViewmodelAnimation.Pose sample(double nowTick) {
+        ViewmodelAnimation.Pose target = active.sample(nowTick);
+        if (blendFrom == null || blendDurationTicks <= 0.0)
+            return target;
+
+        float alpha = Mth.clamp((float) ((nowTick - blendStartTick) / blendDurationTicks), 0.0f, 1.0f);
+        if (alpha >= 1.0f)
+            return target;
+
+        alpha = alpha * alpha * (3.0f - 2.0f * alpha);
+        return ViewmodelAnimation.Pose.blend(blendFrom, target, alpha);
+    }
+
+    public void tick(double nowTick, float speed, boolean sprinting, boolean grounded) {
+        moving = grounded && (moving ? speed > 0.12f : speed > 0.25f);
+        if (!isLocomotion(state) && !active.isFinished(nowTick))
+            return;
+
+        State desired = getLocomotionState(sprinting);
+        if (state != desired) {
+            double blendTicks = isGait(state) && isGait(desired) ? SPRINT_BLEND_TICKS : LOCOMOTION_BLEND_TICKS;
+            transitionTo(desired, nowTick, blendTicks);
+        }
+
+        float targetRate = switch (state) {
+            case WALK -> Math.clamp(speed / WALK_SPEED, 0.35f, 2.0f);
+            case SPRINT -> Math.clamp(speed / SPRINT_SPEED, 0.35f, 2.0f);
+            default -> 1.0f;
+        };
+        float rate = Mth.lerp(0.35f, active.playbackRate(), targetRate);
+        active.setPlaybackRate(nowTick, rate);
+    }
+
+    private State getLocomotionState(boolean sprinting) {
+        if (!moving)
             return State.IDLE;
-        if (!attack.isFinished(nowTick))
-            return State.ATTACK;
-        if (nowTick < attack.getEndTick() + RECOVERY_BLEND_TICKS)
-            return State.RECOVERY;
+        if (sprinting && clips.sprint() != null)
+            return State.SPRINT;
+        if (clips.walk() != null)
+            return State.WALK;
 
         return State.IDLE;
     }
 
     public boolean requestAttack(double nowTick) {
-        if (getState(nowTick) == State.ATTACK || clips.attack().duration() <= 0.0F)
+        if (clips.attack().duration() <= 0.0f)
             return false;
 
-        entryPose = sample(nowTick);
-        attack = new AnimationPlayer(clips.attack(), nowTick, false);
+        if (state == State.ATTACK) {
+            if (!active.isFinished(nowTick))
+                return false;
+
+            transitionTo(State.IDLE, nowTick, LOCOMOTION_BLEND_TICKS);
+        }
+
+        double blendTicks = Math.min(ATTACK_BLEND_TICKS, clips.attack().duration() * 5.0);
+        transitionTo(State.ATTACK, nowTick, blendTicks);
 
         return true;
-    }
-
-    public ViewmodelAnimation.Pose sample(double nowTick) {
-        return switch (getState(nowTick)) {
-            case IDLE -> idle.sample(nowTick);
-            case ATTACK -> sampleAttack(nowTick);
-            case RECOVERY -> sampleRecovery(nowTick);
-        };
-    }
-
-    private ViewmodelAnimation.Pose sampleAttack(double nowTick) {
-        ViewmodelAnimation.Pose target = attack.sample(nowTick);
-
-        double elapsed = nowTick - attack.startTick();
-        double blendTicks = Math.min(ATTACK_BLEND_TICKS, attack.clip().duration() * 5.0);
-
-        float alpha = smoothstep((float) (elapsed / blendTicks));
-        if (alpha >= 1.0F)
-            return target;
-
-        return ViewmodelAnimation.Pose.blend(entryPose, target, alpha);
-    }
-
-    private ViewmodelAnimation.Pose sampleRecovery(double nowTick) {
-        ViewmodelAnimation.Pose from = attack.sample(attack.getEndTick());
-        ViewmodelAnimation.Pose to = idle.sample(nowTick);
-
-        double elapsed = nowTick - attack.getEndTick();
-        float alpha = smoothstep((float) (elapsed / RECOVERY_BLEND_TICKS));
-
-        return ViewmodelAnimation.Pose.blend(from, to, alpha);
-    }
-
-    private static float smoothstep(float t) {
-        t = Mth.clamp(t, 0.0F, 1.0F);
-        return t * t * (3.0F - 2.0F * t);
     }
 }

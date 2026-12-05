@@ -26,7 +26,7 @@ public final class GreatswordHandRenderer {
             poseStack.translate(position.x, position.y, position.z);
             poseStack.mulPose(pose.rotation());
             poseStack.scale(2.0f, 2.0f, 2.0f);
-            Minecraft.getInstance().getItemRenderer().renderStatic(player, event.getItemStack(), ItemDisplayContext.NONE, false, poseStack, event.getMultiBufferSource(), player.level(), event.getPackedLight(), OverlayTexture.NO_OVERLAY, player.getId());
+            Minecraft.getInstance().getItemRenderer().renderStatic(player, player.getMainHandItem(), ItemDisplayContext.NONE, false, poseStack, event.getMultiBufferSource(), player.level(), event.getPackedLight(), OverlayTexture.NO_OVERLAY, player.getId());
         } finally {
             poseStack.popPose();
         }

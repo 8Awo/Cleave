@@ -41,14 +41,18 @@ public final class HeavyMetalClient {
 
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND || !event.getItemStack().is(ModItems.GREATSWORD.get()))
-            return;
-
         LocalPlayer player = Minecraft.getInstance().player;
         ViewmodelAnimation.Pose pose = getPose(player, event.getPartialTick());
 
         if (pose != null)
             GreatswordHandRenderer.render(event, player, pose);
+
+        if (event.getHand() != InteractionHand.MAIN_HAND) {
+            event.setCanceled(true);
+            return;
+        }
+
+        GreatswordHandRenderer.render(event, player, pose);
     }
 
     @SubscribeEvent
@@ -96,7 +100,13 @@ public final class HeavyMetalClient {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        syncController(Minecraft.getInstance().player);
+        LocalPlayer player = Minecraft.getInstance().player;
+        syncController(player);
+
+        if (controller == null)
+            return;
+
+        controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround());
     }
 
     private static void syncController(LocalPlayer player) {
@@ -110,5 +120,26 @@ public final class HeavyMetalClient {
             controllerPlayer = player;
             controller = new AnimationController(clips, player.tickCount);
         }
+    }
+
+    private static float getHorizontalSpeed(LocalPlayer player) {
+        double dx = player.getX() - player.xo;
+        double dz = player.getZ() - player.zo;
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance > 1.0)
+            return 0.0f;
+
+        return (float) (distance * 20.0);
+    }
+
+    public static boolean hasCustomViewmodel() {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+
+        return canRender(player)
+                && minecraft.getCameraEntity() == player
+                && controller != null
+                && controllerPlayer == player
+                && controller.clips() == ViewmodelAnimation.INSTANCE.getClips();
     }
 }

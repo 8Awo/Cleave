@@ -1,26 +1,64 @@
 package com.dh.heavymetal.client.animation;
 
-public record AnimationPlayer(ViewmodelAnimation.Clip clip, double startTick, boolean looping) {
+public class AnimationPlayer {
+    private final ViewmodelAnimation.Clip clip;
+    private final boolean looping;
+
+    private double anchorTick;
+    private double anchorTime;
+    private float playbackRate;
+
+    public AnimationPlayer(ViewmodelAnimation.Clip clip, double nowTick, boolean looping) {
+        this.clip = clip;
+        this.looping = looping;
+        this.anchorTick = nowTick;
+        this.playbackRate = 1.0F;
+    }
+
+    private double getElapsedTime(double nowTick) {
+        return anchorTime + Math.max(0.0, nowTick - anchorTick) / 20.0 * playbackRate;
+    }
+
     public float getTime(double nowTick) {
-        double elapsed = Math.max(0.0, nowTick - startTick) / 20.0;
         float duration = clip.duration();
         if (duration <= 0.0f)
-            return 0.0f;
+                return 0.0f;
+
+        double elapsed = getElapsedTime(nowTick);
         if (looping)
-            return (float) (elapsed / duration);
+            return (float) (elapsed % duration);
 
         return (float) Math.min(elapsed, duration);
     }
 
-    public double getEndTick() {
-        return startTick + clip.duration() * 20.0;
+    public void setPlaybackRate(double nowTick, float rate) {
+        float nextRate = Math.clamp(rate, 0.35f, 2.0f);
+        if (playbackRate == nextRate)
+            return;
+
+        anchorTime = getTime(nowTick);
+        anchorTick = nowTick;
+        playbackRate = nextRate;
+    }
+
+    public void seek(double nowTick, float time) {
+        anchorTime = Math.clamp(time, 0.0f, clip.duration());
+        anchorTick = nowTick;
     }
 
     public boolean isFinished(double nowTick) {
-        return !looping && nowTick >= getEndTick();
+        return !looping && getElapsedTime(nowTick) >= clip.duration();
     }
 
     public ViewmodelAnimation.Pose sample(double nowTick) {
         return clip.sample(getTime(nowTick));
+    }
+
+    public ViewmodelAnimation.Clip clip() {
+        return clip;
+    }
+
+    public float playbackRate() {
+        return playbackRate;
     }
 }

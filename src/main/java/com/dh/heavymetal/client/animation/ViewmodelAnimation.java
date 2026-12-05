@@ -51,7 +51,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     public record ArmFrame(float[] position, float[] rotation) {};
     public record ArmPose(Vector3f position, Quaternionf rotation) {};
-    public record Clips(Clip idle, Clip attack) {};
+    public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint) {};
     public record Clip(float duration, Frame[] frames) {
         public Pose sample(float time) {
             float progress = duration > 0.0f ? Mth.clamp(time / duration, 0.0f, 1.0f) : 0.0f;
@@ -119,7 +119,13 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
     @Override
     protected Clips prepare(ResourceManager manager, ProfilerFiller profiler) {
         try {
-            return new Clips(load(manager, "idle"), load(manager, "attack_01"));
+            return new Clips(
+                    load(manager, "idle"),
+                    load(manager, "attack_01"),
+                    load(manager, "equip"),
+                    load(manager, "walk"),
+                    load(manager, "sprint")
+            );
         } catch(Exception e) {
             LOGGER.error("Failed to load greatsword animations", e);
             return null;
