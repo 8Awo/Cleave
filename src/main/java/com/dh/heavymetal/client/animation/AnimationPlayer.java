@@ -84,6 +84,17 @@ public class AnimationPlayer {
         anchorTick = nowTick;
     }
 
+    public void seekSilently(double nowTick, float time) {
+        seek(nowTick, time);
+
+        previousEventTime = getTime(nowTick);
+        nextNotifyIndex = 0;
+
+        ViewmodelAnimation.Notify[] notifies = clip.notifies();
+        while (nextNotifyIndex < notifies.length && notifies[nextNotifyIndex].time() <= previousEventTime)
+            nextNotifyIndex++;
+    }
+
     public boolean isFinished(double nowTick) {
         return !looping && getRemainingTicks(nowTick) <= 0.00001;
     }

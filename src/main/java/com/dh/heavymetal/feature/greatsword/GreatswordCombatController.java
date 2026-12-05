@@ -1,7 +1,9 @@
 package com.dh.heavymetal.feature.greatsword;
 
+import com.dh.heavymetal.network.CombatStatePayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class GreatswordCombatController {
     private static final int INPUT_BUFFER_TICKS = 10;
@@ -27,9 +29,11 @@ public final class GreatswordCombatController {
         if (state == State.IDLE)
             return;
 
-        if (!GreatswordCombat.canAttack(player) || player.getMainHandItem() != weapon) {
+        if (!cancelled && (!GreatswordCombat.canAttack(player) || player.getMainHandItem() != weapon)) {
             cancelled = true;
             attackQueued = false;
+
+            sendPhase(player, CombatStatePayload.Phase.IDLE);
         }
 
         int elapsed = player.tickCount - startTick;
@@ -41,13 +45,10 @@ public final class GreatswordCombatController {
             }
 
             if (elapsed >= attack.durationTicks) {
-                if (attackQueued && attack == GreatswordAttack.FIRST && !cancelled) {
+                if (attackQueued && attack == GreatswordAttack.FIRST && !cancelled)
                     startAttack(player, GreatswordAttack.SECOND);
-                } else {
-                    state = State.RECOVERY;
-                    startTick = player.tickCount;
-                    attackQueued = false;
-                }
+                else
+                    startRecovery(player);
             }
 
             return;
@@ -57,6 +58,8 @@ public final class GreatswordCombatController {
             state = State.IDLE;
             weapon = null;
             cancelled = false;
+
+            sendPhase(player, CombatStatePayload.Phase.IDLE);
         }
     }
 
@@ -84,6 +87,10 @@ public final class GreatswordCombatController {
         }
     }
 
+    private void sendPhase(ServerPlayer player, CombatStatePayload.Phase phase) {
+        PacketDistributor.sendToPlayer(player, new CombatStatePayload(phase));
+    }
+
     private void startAttack(ServerPlayer player, GreatswordAttack attack) {
         this.attack = attack;
         this.startTick = player.tickCount;
@@ -93,6 +100,17 @@ public final class GreatswordCombatController {
         attackQueued = false;
         hitExecuted = false;
         cancelled = false;
+
+        sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.ATTACK_01 : CombatStatePayload.Phase.ATTACK_02);
+    }
+
+    private void startRecovery(ServerPlayer player) {
+        state = State.RECOVERY;
+        startTick = player.tickCount;
+        attackQueued = false;
+
+        if (!cancelled)
+            sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.RECOVERY_01 : CombatStatePayload.Phase.RECOVERY_02);
     }
 
     public boolean isIdle() {

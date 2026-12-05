@@ -22,12 +22,20 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+import com.dh.heavymetal.network.CombatStatePayload.Phase;
+import net.minecraft.client.multiplayer.ClientLevel;
 
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID, value = Dist.CLIENT)
 public final class HeavyMetalClient {
     private static LocalPlayer controllerPlayer;
     private static AnimationController controller;
     private static final ViewmodelInertia INERTIA = new ViewmodelInertia();
+
+    private static LocalPlayer combatPlayer;
+    private static ClientLevel combatLevel;
+
+    private static Phase combatPhase = Phase.IDLE;
+    private static int combatPhaseTick;
 
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
@@ -71,11 +79,6 @@ public final class HeavyMetalClient {
                 || player.isUsingItem() || !player.getMainHandItem().is(ModItems.GREATSWORD.get())
                 || !player.getOffhandItem().isEmpty())
             return;
-
-        syncController(player);
-
-        if (controller != null)
-            controller.requestAttack(player.tickCount);
 
         PacketDistributor.sendToServer(AttackRequestPayload.INSTANCE);
     }
@@ -159,7 +162,24 @@ public final class HeavyMetalClient {
         INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled);
     }
 
+    public static void onCombatPhase(Phase phase) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null)
+            return;
+
+        syncController(player);
+        if (combatPhase == phase)
+            return;
+
+        combatPhase = phase;
+        combatPhaseTick = player.tickCount;
+        if (controller != null)
+            controller.applyCombatPhase(phase, player.tickCount, 0);
+    }
+
     private static void syncController(LocalPlayer player) {
+        syncCombatSession(player);
+
         ViewmodelAnimation.Clips clips = ViewmodelAnimation.INSTANCE.getClips();
         if (!canRender(player) || clips == null) {
             controller = null;
@@ -171,8 +191,29 @@ public final class HeavyMetalClient {
         if (controller == null || controllerPlayer != player || controller.clips() != clips) {
             controllerPlayer = player;
             controller = new AnimationController(clips, player.tickCount, GreatswordNotifyHandler::onNotify, GreatswordNotifyHandler::onState);
+            if (combatPhase != Phase.IDLE) {
+                int elapsed = Math.max(0, player.tickCount - combatPhaseTick);
+                controller.applyCombatPhase(combatPhase, player.tickCount, elapsed);
+            }
+
             INERTIA.reset();
         }
+    }
+
+    private static void syncCombatSession(LocalPlayer player) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (combatPlayer == player && combatLevel == level)
+            return;
+
+        combatPlayer = player;
+        combatLevel = level;
+
+        combatPhase = Phase.IDLE;
+        combatPhaseTick = 0;
+
+        controller = null;
+        controllerPlayer = null;
+        INERTIA.reset();
     }
 
     private static float getHorizontalSpeed(LocalPlayer player) {

@@ -1,5 +1,6 @@
 package com.dh.heavymetal.network;
 
+import com.dh.heavymetal.client.HeavyMetalClient;
 import com.dh.heavymetal.client.greatsword.GreatswordDebugRenderer;
 import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,6 +24,11 @@ public final class  ModNetworking {
                 (payload, context) -> {
                     GreatswordDebugRenderer.show(payload.box());
                 }
+        );
+        registrar.playToClient(
+                CombatStatePayload.TYPE,
+                CombatStatePayload.STREAM_CODEC,
+                (payload, context) -> HeavyMetalClient.onCombatPhase(payload.phase())
         );
     }
 }
