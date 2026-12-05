@@ -38,10 +38,8 @@ public class GreatswordItem extends SwordItem {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-
-        if (hand != InteractionHand.MAIN_HAND || !player.getOffhandItem().isEmpty())
+        if (hand != InteractionHand.MAIN_HAND || !GreatswordTwoHanded.canUse(player))
             return InteractionResultHolder.fail(stack);
-
         if (player.getCooldowns().isOnCooldown(this))
             return InteractionResultHolder.fail(stack);
 

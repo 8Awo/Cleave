@@ -1,12 +1,15 @@
 package com.dh.heavymetal.event;
 
 import com.dh.heavymetal.HeavyMetal;
+import com.dh.heavymetal.feature.greatsword.GreatswordPickup;
 import com.dh.heavymetal.registry.ModItems;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import com.dh.heavymetal.feature.greatsword.GreatswordLandingEffects;
 import net.minecraft.server.level.ServerLevel;
@@ -72,5 +75,15 @@ public final class GreatswordDropEvents {
         entity.setDeltaMovement(Vec3.ZERO);
         entity.hasImpulse = true;
         entity.hurtMarked = true;
+    }
+
+    @SubscribeEvent
+    public static void onItemPickup(ItemEntityPickupEvent.Pre event) {
+        ItemEntity entity = event.getItemEntity();
+        if (!entity.getItem().is(ModItems.GREATSWORD.get()))
+            return;
+
+        if (!GreatswordPickup.isManualPickup(event.getPlayer(), entity))
+            event.setCanPickup(TriState.FALSE);
     }
 }

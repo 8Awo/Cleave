@@ -3,13 +3,14 @@ package com.dh.heavymetal.network;
 import com.dh.heavymetal.client.HeavyMetalClient;
 import com.dh.heavymetal.client.greatsword.GreatswordDebugRenderer;
 import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
+import com.dh.heavymetal.feature.greatsword.GreatswordPickup;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class  ModNetworking {
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("3");
+        PayloadRegistrar registrar = event.registrar("4");
         registrar.playToServer(
                 AttackRequestPayload.TYPE,
                 AttackRequestPayload.STREAM_CODEC,
@@ -39,6 +40,14 @@ public final class  ModNetworking {
                 GuardImpactPayload.TYPE,
                 GuardImpactPayload.STREAM_CODEC,
                 (payload, context) -> HeavyMetalClient.onGuardImpact(payload)
+        );
+        registrar.playToServer(
+                PickupRequestPayload.TYPE,
+                PickupRequestPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player)
+                        GreatswordPickup.requestPickup(player, payload.entityId());
+                }
         );
     }
 }

@@ -8,6 +8,7 @@ import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
 import com.dh.heavymetal.feature.greatsword.GreatswordAim;
 import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
 import com.dh.heavymetal.feature.greatsword.GreatswordMovement;
+import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
 import com.dh.heavymetal.network.AttackRequestPayload;
 import com.dh.heavymetal.network.GuardImpactPayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
@@ -88,8 +89,7 @@ public final class HeavyMetalClient {
 
         LocalPlayer player = minecraft.player;
         if (player == null || !player.isAlive() || player.isSpectator() || player.isSleeping()
-                || player.isUsingItem() || !player.getMainHandItem().is(ModItems.GREATSWORD.get())
-                || !player.getOffhandItem().isEmpty())
+                || player.isUsingItem() || !GreatswordTwoHanded.canUse(player))
             return;
 
         PacketDistributor.sendToServer(AttackRequestPayload.INSTANCE);
@@ -143,8 +143,7 @@ public final class HeavyMetalClient {
                 || Minecraft.getInstance().level != combatLevel
                 || !player.isAlive() || player.isSpectator()
                 || player.isSleeping() || player.isUsingItem()
-                || !player.getMainHandItem().is(ModItems.GREATSWORD.get())
-                || !player.getOffhandItem().isEmpty()) {
+                || !GreatswordTwoHanded.canUse(player)) {
             rotationAnchor = null;
             return null;
         }
@@ -190,8 +189,7 @@ public final class HeavyMetalClient {
                 && !player.isSleeping()
                 && Minecraft.getInstance().options.getCameraType().isFirstPerson()
                 && player.getMainArm() == HumanoidArm.RIGHT
-                && player.getMainHandItem().is(ModItems.GREATSWORD.get())
-                && player.getOffhandItem().isEmpty();
+                && GreatswordTwoHanded.canUse(player);
     }
 
     public static ViewmodelAnimation.Pose getCameraPose(Camera camera, float partialTick) {
