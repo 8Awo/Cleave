@@ -7,9 +7,9 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class GreatswordCombatController {
-    private static final int INPUT_BUFFER_TICKS = 10;
-    private static final int RECOVERY_CHAIN_TICKS = 6;
-    private static final int RECOVERY_CANCEL_TICKS = 10;
+    public static final int INPUT_BUFFER_TICKS = 16;
+    public static final int RECOVERY_CHAIN_TICKS = 6;
+    public static final int RECOVERY_CANCEL_TICKS = 10;
 
     private static final double WINDUP_MOVEMENT = 0.55;
     private static final double SWING_MOVEMENT = 0.25;

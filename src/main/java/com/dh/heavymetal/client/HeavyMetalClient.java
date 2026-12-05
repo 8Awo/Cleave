@@ -422,4 +422,12 @@ public final class HeavyMetalClient {
         float roll = payload.attackIndex() == 1 ? 100.0f : -100.0f;
         CAMERA_IMPULSE.trigger(pitch, roll * strength);
     }
+
+    public static Phase getCombatPhase() {
+        return combatPhase;
+    }
+
+    public static float getCombatElapsed(LocalPlayer player, float partialTick) {
+        return Math.max(0.0F, player.tickCount - combatPhaseTick + partialTick);
+    }
 }

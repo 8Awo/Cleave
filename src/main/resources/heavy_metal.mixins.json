@@ -7,7 +7,8 @@
     "client.GameRendererMixin",
     "client.EntityMixin",
     "client.ItemEntityRendererMixin",
-    "client.MinecraftMixin"
+    "client.MinecraftMixin",
+    "client.GuiMixin"
   ],
   "injectors": {
     "defaultRequire": 1
