@@ -2,6 +2,7 @@ package com.dh.heavymetal.event;
 
 import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
+import com.dh.heavymetal.feature.greatsword.GreatswordGuardRecoil;
 import com.dh.heavymetal.network.GuardImpactPayload;
 import com.dh.heavymetal.registry.ModItems;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,8 +19,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class GreatswordCombatEvents {
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (event.getEntity() instanceof ServerPlayer player)
+        if (event.getEntity() instanceof ServerPlayer player) {
             GreatswordCombat.tick(player);
+            GreatswordGuardRecoil.tick(player);
+        }
     }
 
     @SubscribeEvent
@@ -57,6 +60,7 @@ public final class GreatswordCombatEvents {
         if (!Float.isFinite(blockedDamage) || blockedDamage <= 0.0F)
             return;
 
+        GreatswordGuardRecoil.queue(player, event.getDamageSource(), blockedDamage);
         PacketDistributor.sendToPlayer(player, new GuardImpactPayload(blockedDamage));
     }
 }

@@ -48,8 +48,10 @@ public final class GreatswordCombat {
 
     public static void clear(Player player) {
         CONTROLLERS.remove(player);
-        if (player instanceof ServerPlayer serverPlayer)
+        if (player instanceof ServerPlayer serverPlayer) {
             GreatswordMovement.clear(serverPlayer);
+            GreatswordGuardRecoil.clear(serverPlayer);
+        }
     }
 
     public static boolean canStartGuard(ServerPlayer player) {
