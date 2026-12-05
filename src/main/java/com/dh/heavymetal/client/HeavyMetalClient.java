@@ -44,8 +44,8 @@ public final class HeavyMetalClient {
         LocalPlayer player = Minecraft.getInstance().player;
         ViewmodelAnimation.Pose pose = getPose(player, event.getPartialTick());
 
-        if (pose != null)
-            GreatswordHandRenderer.render(event, player, pose);
+        if (pose == null)
+            return;
 
         if (event.getHand() != InteractionHand.MAIN_HAND) {
             event.setCanceled(true);
