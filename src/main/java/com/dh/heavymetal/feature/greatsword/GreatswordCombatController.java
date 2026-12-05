@@ -9,6 +9,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class GreatswordCombatController {
     private static final int INPUT_BUFFER_TICKS = 10;
     private static final int RECOVERY_CHAIN_TICKS = 6;
+    private static final int RECOVERY_CANCEL_TICKS = 10;
 
     private static final double WINDUP_MOVEMENT = 0.55;
     private static final double SWING_MOVEMENT = 0.25;
@@ -66,13 +67,21 @@ public final class GreatswordCombatController {
             return;
         }
 
-        if (state == State.RECOVERY && elapsed >= attack.recoveryTicks) {
-            state = State.IDLE;
-            weapon = null;
-            cancelled = false;
+        if (state == State.RECOVERY && elapsed >= attack.recoveryTicks)
+            finishRecovery(player);
+    }
 
-            sendPhase(player, CombatStatePayload.Phase.IDLE);
-        }
+    public boolean canCancelRecovery(ServerPlayer player) {
+        if (state != State.RECOVERY || cancelled || attack == null)
+            return false;
+
+        if (player.getMainHandItem() != weapon)
+            return false;
+
+        int elapsed = player.tickCount - startTick;
+        int remaining = attack.recoveryTicks - elapsed;
+
+        return remaining <= RECOVERY_CANCEL_TICKS;
     }
 
     private GreatswordAim getAttackAim(ServerPlayer player) {
@@ -138,8 +147,31 @@ public final class GreatswordCombatController {
             case RECOVERY -> {
                 if (attack == GreatswordAttack.FIRST && elapsed < RECOVERY_CHAIN_TICKS)
                     startAttack(player, GreatswordAttack.SECOND);
+                else if (canCancelRecovery(player))
+                    startAttack(player, GreatswordAttack.FIRST);
             }
         }
+    }
+
+    public boolean tryCancelRecovery(ServerPlayer player) {
+        if (!canCancelRecovery(player))
+            return false;
+
+        finishRecovery(player);
+        return true;
+    }
+
+    private void finishRecovery(ServerPlayer player) {
+        state = State.IDLE;
+        attack = null;
+        weapon = null;
+        rotationAnchor = null;
+
+        attackQueued = false;
+        hitExecuted = false;
+        cancelled = false;
+
+        sendPhase(player, CombatStatePayload.Phase.IDLE);
     }
 
     private void sendPhase(ServerPlayer player, CombatStatePayload.Phase phase) {

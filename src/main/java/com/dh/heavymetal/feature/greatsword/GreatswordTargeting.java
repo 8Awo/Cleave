@@ -45,13 +45,14 @@ public final class GreatswordTargeting {
     }
 
     private static boolean isTargetable(ItemEntity entity) {
-        return entity.isAlive() && entity.getItem().is(ModItems.GREATSWORD.get());
+        return entity.isAlive()
+                && entity.getItem().is(ModItems.GREATSWORD.get())
+                && entity.onGround()
+                && !entity.isInWater()
+                && !entity.isInLava();
     }
 
     private static AABB getInteractionBounds(ItemEntity entity) {
-        if (!entity.onGround() || entity.isInWater() || entity.isInLava())
-            return entity.getBoundingBox().inflate(PICK_RADIUS);
-
         return new AABB(
                 entity.getX() - PICK_RADIUS,
                 entity.getY(),

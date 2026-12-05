@@ -62,4 +62,22 @@ public final class GreatswordCombat {
 
         return controller == null || controller.isIdle();
     }
+
+    public static boolean tryStartGuard(ServerPlayer player) {
+        if (!canAttack(player))
+            return false;
+
+        GreatswordCombatController controller = CONTROLLERS.get(player);
+        if (controller == null)
+            return true;
+
+        controller.tick(player);
+        if (!controller.isIdle() && !controller.tryCancelRecovery(player))
+            return false;
+
+        CONTROLLERS.remove(player);
+        GreatswordMovement.clear(player);
+
+        return true;
+    }
 }

@@ -48,7 +48,7 @@ public class GreatswordItem extends SwordItem {
             return InteractionResultHolder.fail(stack);
 
         if (player instanceof ServerPlayer serverPlayer) {
-            if (!GreatswordCombat.canStartGuard(serverPlayer))
+            if (!GreatswordCombat.tryStartGuard(serverPlayer))
                 return InteractionResultHolder.fail(stack);
 
             player.startUsingItem(hand);
