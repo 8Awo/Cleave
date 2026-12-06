@@ -39,4 +39,8 @@ public enum GreatswordAttack {
     public boolean isSwinging(int elapsed) {
         return elapsed >= getSwingStartTick() && elapsed <= getSwingEndTick();
     }
+
+    public int getSwingSoundTick() {
+        return Math.max(0, hitTick - 1);
+    }
 }

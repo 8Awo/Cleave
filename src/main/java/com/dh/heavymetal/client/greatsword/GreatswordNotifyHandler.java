@@ -7,13 +7,11 @@ import net.minecraft.client.player.LocalPlayer;
 
 public final class GreatswordNotifyHandler {
     public static void onNotify(ViewmodelAnimation.Notify notify) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null)
+        if (!notify.type().equals("equip_sound"))
             return;
 
-        switch (notify.type()) {
-            case "sound" -> GreatswordSounds.SWING.play(player);
-            case "equip_sound" -> GreatswordSounds.EQUIP.play(player);
-        }
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null)
+            GreatswordSounds.EQUIP.play(player);
     }
 }

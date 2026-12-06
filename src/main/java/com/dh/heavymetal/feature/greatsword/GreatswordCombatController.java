@@ -28,6 +28,7 @@ public final class GreatswordCombatController {
 
     private int startTick;
     private boolean attackQueued;
+    private boolean swingSoundPlayed;
     private boolean hitExecuted;
     private boolean cancelled;
 
@@ -48,6 +49,11 @@ public final class GreatswordCombatController {
         updateRotationAnchor(player, elapsed);
 
         if (state == State.ATTACK) {
+            if (!cancelled && !swingSoundPlayed && elapsed >= attack.getSwingSoundTick()) {
+                swingSoundPlayed = true;
+                GreatswordSounds.SWING.play(player);
+            }
+
             if (!hitExecuted && elapsed >= attack.hitTick) {
                 hitExecuted = true;
                 if (!cancelled) {
@@ -170,6 +176,7 @@ public final class GreatswordCombatController {
         attackQueued = false;
         hitExecuted = false;
         cancelled = false;
+        swingSoundPlayed = false;
 
         sendPhase(player, CombatStatePayload.Phase.IDLE);
     }
@@ -188,6 +195,7 @@ public final class GreatswordCombatController {
         hitExecuted = false;
         cancelled = false;
         rotationAnchor = null;
+        swingSoundPlayed = false;
 
         sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.ATTACK_01 : CombatStatePayload.Phase.ATTACK_02);
     }
