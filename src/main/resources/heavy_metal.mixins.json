@@ -2,6 +2,9 @@
   "required": true,
   "package": "com.dh.heavymetal.mixin",
   "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ItemEntityMixin"
+  ],
   "client": [
     "client.CameraMixin",
     "client.GameRendererMixin",

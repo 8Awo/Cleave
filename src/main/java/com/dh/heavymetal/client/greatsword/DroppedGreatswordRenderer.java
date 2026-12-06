@@ -58,7 +58,7 @@ public final class DroppedGreatswordRenderer {
     }
 
     private static double getGroundDistance(ItemEntity entity, float partialTick) {
-        if (entity.isInWater() || entity.isInLava())
+        if (entity.isInLava())
             return Double.POSITIVE_INFINITY;
 
         Vec3 position = entity.getPosition(partialTick);

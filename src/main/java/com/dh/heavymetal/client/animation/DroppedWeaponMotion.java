@@ -97,6 +97,6 @@ public final class DroppedWeaponMotion {
     }
 
     private static boolean isGrounded(ItemEntity entity) {
-        return entity.onGround() && !entity.isInWater() && !entity.isInLava();
+        return entity.onGround() && !entity.isInLava();
     }
 }

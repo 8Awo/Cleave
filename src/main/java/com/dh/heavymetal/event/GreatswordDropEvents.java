@@ -46,7 +46,7 @@ public final class GreatswordDropEvents {
             return;
 
         FALL_SPEEDS.remove(entity);
-        if (entity.onGround() || entity.isInWater() || entity.isInLava())
+        if (entity.onGround() || entity.isInLava())
             return;
 
         double fallSpeed = -entity.getDeltaMovement().y;
@@ -64,7 +64,7 @@ public final class GreatswordDropEvents {
         Double fallSpeed = FALL_SPEEDS.remove(entity);
         if (!entity.getItem().is(ModItems.GREATSWORD.get()))
             return;
-        if (!entity.onGround() || entity.isInWater() || entity.isInLava())
+        if (!entity.onGround() || entity.isInLava())
             return;
 
         if (fallSpeed != null)
