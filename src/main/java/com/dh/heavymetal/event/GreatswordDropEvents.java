@@ -10,6 +10,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -20,6 +21,18 @@ import java.util.WeakHashMap;
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID)
 public final class GreatswordDropEvents {
     private static final Map<ItemEntity, Double> FALL_SPEEDS = new WeakHashMap<>();
+
+    @SubscribeEvent
+    public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide)
+            return;
+        if (!(event.getEntity() instanceof ItemEntity entity))
+            return;
+        if (!entity.getItem().is(ModItems.GREATSWORD.get()))
+            return;
+
+        entity.setUnlimitedLifetime();
+    }
 
     @SubscribeEvent
     public static void onItemToss(ItemTossEvent event) {

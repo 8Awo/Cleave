@@ -47,8 +47,7 @@ public final class GreatswordTargeting {
     private static boolean isTargetable(ItemEntity entity) {
         return entity.isAlive()
                 && entity.getItem().is(ModItems.GREATSWORD.get())
-                && entity.onGround()
-                && !entity.isInWater()
+                && (entity.onGround() || entity.isInWater())
                 && !entity.isInLava();
     }
 
