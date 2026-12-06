@@ -4,9 +4,11 @@ import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
@@ -17,8 +19,10 @@ public final class AerialMotion {
     private static final ResourceLocation MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "aerial_gravity");
 
     private static final double GRAVITY_MULTIPLIER = 0.2;
-    private static final int SUSPEND_TICKS = 18;
-    private static final int RESTORE_TICKS = 10;
+    private static final float AIR_CONTROL_MULTIPLIER = 0.65F;
+
+    private static final int SUSPEND_TICKS = 16;
+    private static final int RESTORE_TICKS = 12;
 
     private static final Map<ServerPlayer, State> STATES = new HashMap<>();
 
@@ -116,6 +120,21 @@ public final class AerialMotion {
             return;
 
         attribute.addOrUpdateTransientModifier(new AttributeModifier(MODIFIER_ID, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
+    public static float getAirControlMultiplier(Player player) {
+        AttributeInstance attribute = player.getAttribute(Attributes.GRAVITY);
+        if (attribute == null)
+            return 1.0F;
+
+        AttributeModifier modifier = attribute.getModifier(MODIFIER_ID);
+        if (modifier == null)
+            return 1.0F;
+
+        double gravity = 1.0 + modifier.amount();
+        double alpha = Math.clamp((gravity - GRAVITY_MULTIPLIER) / (1.0 - GRAVITY_MULTIPLIER), 0.0, 1.0);
+
+        return Mth.lerp((float) alpha, AIR_CONTROL_MULTIPLIER, 1.0F);
     }
 
     private static boolean isValid(ServerPlayer player) {

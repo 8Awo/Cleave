@@ -6,6 +6,7 @@ import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
 import com.dh.heavymetal.feature.greatsword.*;
+import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import com.dh.heavymetal.network.AttackRequestPayload;
 import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import com.dh.heavymetal.network.GuardBashRequestPayload;
@@ -15,6 +16,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -53,15 +55,29 @@ public final class HeavyMetalClient {
     public static void onMovementInput(MovementInputUpdateEvent event) {
         if (!(event.getEntity() instanceof LocalPlayer player))
             return;
-        if (!isGuarding(player) || player.isPassenger())
-            return;
-        if (!GreatswordTwoHanded.canUse(player))
+        if (player.isPassenger() || !GreatswordTwoHanded.canUse(player))
             return;
 
-        float compensation = GUARD_MOVEMENT_MULTIPLIER / VANILLA_USE_MOVEMENT_MULTIPLIER;
+        Input input = event.getInput();
+        if (isGuarding(player)) {
+            float compensation = GUARD_MOVEMENT_MULTIPLIER / VANILLA_USE_MOVEMENT_MULTIPLIER;
 
-        event.getInput().forwardImpulse *= compensation;
-        event.getInput().leftImpulse *= compensation;
+            input.forwardImpulse *= compensation;
+            input.leftImpulse *= compensation;
+            return;
+        }
+
+        if (!player.onGround()) {
+            float multiplier = AerialMotion.getAirControlMultiplier(player);
+            if (multiplier >= 1.0F)
+                return;
+
+            float length = Mth.sqrt(input.forwardImpulse * input.forwardImpulse + input.leftImpulse * input.leftImpulse);
+            float scale = multiplier / Math.max(1.0F, length);
+
+            input.forwardImpulse *= scale;
+            input.leftImpulse *= scale;
+        }
     }
 
     @SubscribeEvent
