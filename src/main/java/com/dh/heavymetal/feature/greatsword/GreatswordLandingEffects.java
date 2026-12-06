@@ -42,7 +42,7 @@ public final class GreatswordLandingEffects {
         SoundType sound = state.getSoundType(level, pos, entity);
         float pitch = 0.85F + level.getRandom().nextFloat() * 0.2F;
 
-        level.playSound(null, position.x, position.y, position.z, sound.getHitSound(), SoundSource.BLOCKS, strength * 0.65F, pitch);
-        level.playSound(null, position.x, position.y, position.z, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, strength * 0.18F, pitch * 0.85F);
+        level.playSound(null, position.x, position.y, position.z, sound.getHitSound(), SoundSource.BLOCKS, strength, pitch);
+        GreatswordSounds.playLanding(level, position, strength);
     }
 }

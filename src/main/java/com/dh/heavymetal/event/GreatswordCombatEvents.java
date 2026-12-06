@@ -3,6 +3,7 @@ package com.dh.heavymetal.event;
 import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
 import com.dh.heavymetal.feature.greatsword.GreatswordGuardRecoil;
+import com.dh.heavymetal.feature.greatsword.GreatswordSounds;
 import com.dh.heavymetal.network.GuardImpactPayload;
 import com.dh.heavymetal.registry.ModItems;
 import net.minecraft.server.level.ServerPlayer;
@@ -61,6 +62,7 @@ public final class GreatswordCombatEvents {
             return;
 
         GreatswordGuardRecoil.queue(player, event.getDamageSource(), blockedDamage);
+        GreatswordSounds.playGuardImpact(player, blockedDamage);
         PacketDistributor.sendToPlayer(player, new GuardImpactPayload(blockedDamage));
     }
 }

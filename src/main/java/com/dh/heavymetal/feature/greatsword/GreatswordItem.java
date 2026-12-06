@@ -52,6 +52,7 @@ public class GreatswordItem extends SwordItem {
                 return InteractionResultHolder.fail(stack);
 
             player.startUsingItem(hand);
+            GreatswordSounds.GUARD_ENTER.play(serverPlayer);
         }
 
         return InteractionResultHolder.consume(stack);
