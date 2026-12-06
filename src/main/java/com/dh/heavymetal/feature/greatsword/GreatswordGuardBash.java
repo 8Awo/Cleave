@@ -24,7 +24,7 @@ public final class GreatswordGuardBash {
     private static final double MIN_DOT = Math.cos(Math.toRadians(HALF_ANGLE));
 
     private static final double KNOCKBACK = 0.8;
-    private static final double MIN_KNOCKBACK = 0.25;
+    private static final double MIN_KNOCKBACK = 0.35;
     public static final int COOLDOWN_TICKS = 40;
 
     public static final int DURATION_TICKS = 15;
