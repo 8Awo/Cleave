@@ -160,10 +160,12 @@ public final class AnimationController {
     }
 
     private void startAttack(int index, double nowTick, double blendTicks) {
-        ViewmodelAnimation.Clip clip = clips.attack(index);
+        startAttack(index, clips.attack(index), nowTick, blendTicks);
+    }
+
+    private void startAttack(int index, ViewmodelAnimation.Clip clip, double nowTick, double blendTicks) {
         double duration = Math.min(blendTicks, clip.duration() * 5.0);
         beginTransition(State.ATTACK, clip, nowTick, duration);
-
         attackIndex = index;
     }
 
@@ -313,7 +315,8 @@ public final class AnimationController {
             case ATTACK_02 -> startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
             case AERIAL_ATTACK -> {
                 boolean chained = state == State.RECOVERY && attackIndex == 2;
-                startAttack(3, nowTick, chained ? 4.0 : 2.0);
+                ViewmodelAnimation.Clip clip = chained ? clips.aerialAttackCombo() : clips.aerialAttack();
+                startAttack(3, clip, nowTick, chained ? 3.0 : 2.0);
             }
             case RECOVERY_01, RECOVERY_02 -> {
                 attackIndex = phase == Phase.RECOVERY_01 ? 1 : 2;
