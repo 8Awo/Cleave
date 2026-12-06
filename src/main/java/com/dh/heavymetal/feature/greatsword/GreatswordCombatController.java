@@ -11,6 +11,7 @@ public final class GreatswordCombatController {
     public static final int INPUT_BUFFER_TICKS = 16;
     public static final int RECOVERY_CHAIN_TICKS = 6;
     public static final int RECOVERY_CANCEL_TICKS = 10;
+    public static final int AERIAL_CHAIN_TICKS = 20;
 
     private static final double WINDUP_MOVEMENT = 0.75;
     private static final double SWING_MOVEMENT = 0.55;
@@ -78,6 +79,15 @@ public final class GreatswordCombatController {
 
         if (state == State.RECOVERY && elapsed >= attack.recoveryTicks)
             finishRecovery(player);
+    }
+
+    private boolean canChainAerial(ServerPlayer player) {
+        return state == State.RECOVERY
+                && attack == GreatswordAttack.SECOND
+                && !cancelled
+                && !player.onGround()
+                && player.getMainHandItem() == weapon
+                && player.tickCount - startTick < AERIAL_CHAIN_TICKS;
     }
 
     public boolean canCancelRecovery(ServerPlayer player) {
@@ -158,7 +168,10 @@ public final class GreatswordCombatController {
             }
 
             case RECOVERY -> {
-                if (player.onGround() && attack == GreatswordAttack.FIRST && elapsed < RECOVERY_CHAIN_TICKS)
+                if (canChainAerial(player)) {
+                    if (AerialMotion.start(player))
+                        startAttack(player, GreatswordAttack.AERIAL);
+                } else if (player.onGround() && attack == GreatswordAttack.FIRST && elapsed < RECOVERY_CHAIN_TICKS)
                     startAttack(player, GreatswordAttack.SECOND);
                 else if (canCancelRecovery(player))
                     startReadyAttack(player);

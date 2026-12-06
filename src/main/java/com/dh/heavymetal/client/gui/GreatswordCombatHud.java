@@ -15,6 +15,7 @@ import net.minecraft.util.Mth;
 import static com.dh.heavymetal.feature.greatsword.GreatswordCombatController.INPUT_BUFFER_TICKS;
 import static com.dh.heavymetal.feature.greatsword.GreatswordCombatController.RECOVERY_CANCEL_TICKS;
 import static com.dh.heavymetal.feature.greatsword.GreatswordCombatController.RECOVERY_CHAIN_TICKS;
+import static com.dh.heavymetal.feature.greatsword.GreatswordCombatController.AERIAL_CHAIN_TICKS;
 
 public final class GreatswordCombatHud {
     private static final int WIDTH = 15;
@@ -69,7 +70,12 @@ public final class GreatswordCombatHud {
             case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);
             case ATTACK_02 -> progress(elapsed, secondReadyTick);
             case RECOVERY_01 -> elapsed < RECOVERY_CHAIN_TICKS ? 1.0F : progress(elapsed, GreatswordAttack.FIRST.recoveryTicks - RECOVERY_CANCEL_TICKS);
-            case RECOVERY_02 -> progress(GreatswordAttack.SECOND.durationTicks + elapsed, secondReadyTick);
+            case RECOVERY_02 -> {
+                if (!player.onGround() && !HeavyMetalClient.hasUsedAerialAttack() && player.fallDistance <= 1.5F && elapsed < AERIAL_CHAIN_TICKS)
+                    yield 1.0F;
+
+                yield progress(GreatswordAttack.SECOND.durationTicks + elapsed, secondReadyTick);
+            }
             case GUARD_BASH -> 0.0F;
         };
     }
