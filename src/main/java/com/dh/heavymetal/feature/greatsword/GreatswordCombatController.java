@@ -1,5 +1,6 @@
 package com.dh.heavymetal.feature.greatsword;
 
+import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import com.dh.heavymetal.network.CombatStatePayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -196,6 +197,9 @@ public final class GreatswordCombatController {
         cancelled = false;
         rotationAnchor = null;
         swingSoundPlayed = false;
+
+        if (attack == GreatswordAttack.FIRST && !player.onGround())
+            AerialMotion.start(player);
 
         sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.ATTACK_01 : CombatStatePayload.Phase.ATTACK_02);
     }

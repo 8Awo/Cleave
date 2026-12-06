@@ -1,5 +1,6 @@
 package com.dh.heavymetal.feature.greatsword;
 
+import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
@@ -51,6 +52,7 @@ public final class GreatswordCombat {
             GreatswordMovement.clear(serverPlayer);
             GreatswordGuardRecoil.clear(serverPlayer);
             GreatswordGuardBash.clear(serverPlayer);
+            AerialMotion.clear(serverPlayer);
         }
     }
 

@@ -38,7 +38,7 @@ public final class HeavyMetalClient {
     private static final GuardImpact GUARD_IMPACT = new GuardImpact();
 
     private static final float VANILLA_USE_MOVEMENT_MULTIPLIER = 0.2F;
-    private static final float GUARD_MOVEMENT_MULTIPLIER = 0.5F;
+    private static final float GUARD_MOVEMENT_MULTIPLIER = 0.6F;
 
     private static LocalPlayer combatPlayer;
     private static ClientLevel combatLevel;

@@ -5,6 +5,7 @@ import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
 import com.dh.heavymetal.feature.greatsword.GreatswordGuardBash;
 import com.dh.heavymetal.feature.greatsword.GreatswordGuardRecoil;
 import com.dh.heavymetal.feature.greatsword.GreatswordSounds;
+import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import com.dh.heavymetal.network.GuardImpactPayload;
 import com.dh.heavymetal.registry.ModItems;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +23,7 @@ public final class GreatswordCombatEvents {
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            AerialMotion.tick(player);
             GreatswordGuardBash.tick(player);
             GreatswordCombat.tick(player);
             GreatswordGuardRecoil.tick(player);
