@@ -25,6 +25,14 @@ public final class AnimationController {
     private static final double GUARD_EXIT_BLEND_TICKS = 3.0;
     private static final double GUARD_LOCOMOTION_BLEND_TICKS = 3.0;
 
+    private static final double RECOVERY_TAIL_BLEND_TICKS = 10.0;
+    private static final double GUARD_TAIL_BLEND_TICKS = 6.0;
+
+    private State desiredLocomotion = State.IDLE;
+
+    private ViewmodelAnimation.Pose returnPose;
+    private double returnBlendTicks;
+
     public enum State {
         EQUIP,
         IDLE,
@@ -129,6 +137,9 @@ public final class AnimationController {
         active.updateNotifies(nowTick, notifyHandler);
 
         ViewmodelAnimation.Pose source = sample(nowTick);
+        returnPose = null;
+        returnBlendTicks = 0.0;
+
         AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLooping(next));
         if (isGait(state) && isGait(next) && active.clip().duration() > 0.0F) {
             float phase = active.getTime(nowTick) / active.clip().duration();
@@ -158,16 +169,49 @@ public final class AnimationController {
     }
 
     public ViewmodelAnimation.Pose sample(double nowTick) {
-        ViewmodelAnimation.Pose target = active.sample(nowTick);
-        if (blendFrom == null || blendDurationTicks <= 0.0)
-            return target;
+        ViewmodelAnimation.Pose pose = active.sample(nowTick);
+        if (blendFrom != null && blendDurationTicks > 0.0) {
+            float alpha = Mth.clamp((float) ((nowTick - blendStartTick) / blendDurationTicks), 0.0F, 1.0F);
+            if (alpha < 1.0F)
+                pose = ViewmodelAnimation.Pose.blend(blendFrom, pose, smoothstep(alpha));
+        }
 
-        float alpha = Mth.clamp((float) ((nowTick - blendStartTick) / blendDurationTicks), 0.0f, 1.0f);
-        if (alpha >= 1.0f)
-            return target;
+        if (returnPose != null && returnBlendTicks > 0.0) {
+            double remaining = active.getRemainingTicks(nowTick);
+            float alpha = Mth.clamp((float) (1.0 - remaining / returnBlendTicks), 0.0F, 1.0F);
+            pose = ViewmodelAnimation.Pose.blend(pose, returnPose, smoothstep(alpha));
+        }
 
-        alpha = alpha * alpha * (3.0f - 2.0f * alpha);
-        return ViewmodelAnimation.Pose.blend(blendFrom, target, alpha);
+        return pose;
+    }
+
+    private static float smoothstep(float alpha) {
+        return alpha * alpha * (3.0F - 2.0F * alpha);
+    }
+
+    private void updateReturnBlend(double currentTick) {
+        if (returnPose != null)
+            return;
+
+        double blendTicks = switch (state) {
+            case RECOVERY -> RECOVERY_TAIL_BLEND_TICKS;
+            case GUARD_EXIT -> GUARD_TAIL_BLEND_TICKS;
+            default -> 0.0;
+        };
+
+        if (blendTicks <= 0.0)
+            return;
+
+        double remaining = active.getRemainingTicks(currentTick);
+        if (remaining <= 0.0 || remaining > blendTicks)
+            return;
+
+        ViewmodelAnimation.Clip clip = getClip(desiredLocomotion);
+        if (clip == null)
+            return;
+
+        returnPose = clip.sample(0.0F);
+        returnBlendTicks = remaining;
     }
 
     public void tick(double nowTick, float speed, boolean sprinting, boolean grounded, boolean guarding, boolean crouching) {
@@ -181,12 +225,13 @@ public final class AnimationController {
         }
 
         State desired = grounded || clips.airborne() == null ? lastGroundedLocomotion : State.AIRBORNE;
+        desiredLocomotion = desired;
+        updateReturnBlend(nowTick);
+
         if (state == State.ATTACK || state == State.RECOVERY)
             return;
-
         if (updateGuard(nowTick, guarding, desired))
             return;
-
         if (!isLocomotion(state) && !active.isFinished(nowTick))
             return;
 
@@ -269,7 +314,7 @@ public final class AnimationController {
             case IDLE -> {
                 if (state == State.ATTACK || state == State.RECOVERY) {
                     attackIndex = 0;
-                    transitionTo(lastGroundedLocomotion, nowTick, RECOVERY_EXIT_BLEND_TICKS);
+                    transitionTo(desiredLocomotion, nowTick, RECOVERY_EXIT_BLEND_TICKS);
                 }
             }
         }
