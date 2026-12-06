@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -20,6 +21,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID)
 public final class GreatswordCombatEvents {
+    private static final float AERIAL_KNOCKBACK_MULTIPLIER = 0.2F;
+
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player) {
@@ -68,5 +71,15 @@ public final class GreatswordCombatEvents {
         GreatswordGuardRecoil.queue(player, event.getDamageSource(), blockedDamage);
         GreatswordSounds.playGuardImpact(player, blockedDamage);
         PacketDistributor.sendToPlayer(player, new GuardImpactPayload(blockedDamage));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onAerialKnockback(LivingKnockBackEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player))
+            return;
+        if (!AerialMotion.isActive(player))
+            return;
+
+        event.setStrength(event.getStrength() * AERIAL_KNOCKBACK_MULTIPLIER);
     }
 }

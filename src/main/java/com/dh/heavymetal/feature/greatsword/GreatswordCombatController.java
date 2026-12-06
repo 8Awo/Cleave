@@ -12,10 +12,10 @@ public final class GreatswordCombatController {
     public static final int RECOVERY_CHAIN_TICKS = 6;
     public static final int RECOVERY_CANCEL_TICKS = 10;
 
-    private static final double WINDUP_MOVEMENT = 0.55;
-    private static final double SWING_MOVEMENT = 0.25;
-    private static final double FOLLOW_THROUGH_MOVEMENT = 0.45;
-    private static final double RECOVERY_MOVEMENT = 0.65;
+    private static final double WINDUP_MOVEMENT = 0.75;
+    private static final double SWING_MOVEMENT = 0.55;
+    private static final double FOLLOW_THROUGH_MOVEMENT = 0.75;
+    private static final double RECOVERY_MOVEMENT = 0.85;
 
     private enum State {
         IDLE,

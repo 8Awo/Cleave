@@ -53,8 +53,8 @@ public final class HeavyMetalClient {
     private static GreatswordAim rotationAnchor;
     private static boolean aerialAttackUsed;
 
-    private static final int LIFT_BLEND_TICKS = 2;
-    private static final double MIN_LIFT_VELOCITY = 0.2;
+    private static final int LIFT_BLEND_TICKS = 1;
+    private static final double MIN_LIFT_VELOCITY = 0.1;
 
     private static int aerialLiftTick = LIFT_BLEND_TICKS;
     private static double aerialLiftAmount;

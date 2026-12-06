@@ -18,11 +18,10 @@ import java.util.Map;
 public final class AerialMotion {
     private static final ResourceLocation MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "aerial_gravity");
 
-    private static final double GRAVITY_MULTIPLIER = 0.2;
-    private static final double MIN_LIFT_VELOCITY = 0.15;
-    private static final float AIR_CONTROL_MULTIPLIER = 0.5F;
+    private static final double GRAVITY_MULTIPLIER = 0.05;
+    private static final float AIR_CONTROL_MULTIPLIER = 0.4F;
 
-    private static final int SUSPEND_TICKS = 16;
+    private static final int SUSPEND_TICKS = 14;
     private static final int RESTORE_TICKS = 4;
 
     private static final Map<ServerPlayer, State> STATES = new HashMap<>();
@@ -145,5 +144,15 @@ public final class AerialMotion {
                 && !player.isNoGravity()
                 && !player.isUsingItem()
                 && GreatswordTwoHanded.canUse(player);
+    }
+
+    public static boolean isActive(ServerPlayer player) {
+        State state = STATES.get(player);
+
+        return state != null
+                && state.active
+                && !player.onGround()
+                && isValid(player)
+                && player.getMainHandItem() == state.weapon;
     }
 }
