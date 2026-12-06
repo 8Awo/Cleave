@@ -3,6 +3,7 @@ package com.dh.heavymetal.network;
 import com.dh.heavymetal.client.HeavyMetalClient;
 import com.dh.heavymetal.client.greatsword.GreatswordDebugRenderer;
 import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
+import com.dh.heavymetal.feature.greatsword.GreatswordGuardBash;
 import com.dh.heavymetal.feature.greatsword.GreatswordPickup;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -45,6 +46,14 @@ public final class ModNetworking {
                 (payload, context) -> {
                     if (context.player() instanceof ServerPlayer player)
                         GreatswordPickup.requestPickup(player, payload.entityId());
+                }
+        );
+        registrar.playToServer(
+                GuardBashRequestPayload.TYPE,
+                GuardBashRequestPayload.STREAM_CODEC,
+                (payload, context) -> {
+                    if (context.player() instanceof ServerPlayer player)
+                        GreatswordGuardBash.execute(player);
                 }
         );
     }

@@ -11,6 +11,7 @@ import com.dh.heavymetal.feature.greatsword.GreatswordMovement;
 import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
 import com.dh.heavymetal.network.AttackRequestPayload;
 import com.dh.heavymetal.network.CombatStatePayload.Phase;
+import com.dh.heavymetal.network.GuardBashRequestPayload;
 import com.dh.heavymetal.network.GuardImpactPayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -82,7 +83,15 @@ public final class HeavyMetalClient {
             return;
 
         LocalPlayer player = minecraft.player;
-        if (player == null || !player.isAlive() || player.isSpectator() || player.isSleeping() || player.isUsingItem() || !GreatswordTwoHanded.canUse(player))
+        if (player == null || !player.isAlive() || player.isSpectator() || player.isSleeping() || !GreatswordTwoHanded.canUse(player))
+            return;
+
+        if (isGuarding(player)) {
+            PacketDistributor.sendToServer(GuardBashRequestPayload.INSTANCE);
+            return;
+        }
+
+        if (player.isUsingItem())
             return;
 
         PacketDistributor.sendToServer(AttackRequestPayload.INSTANCE);

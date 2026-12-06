@@ -49,6 +49,7 @@ public final class GreatswordCombat {
         if (player instanceof ServerPlayer serverPlayer) {
             GreatswordMovement.clear(serverPlayer);
             GreatswordGuardRecoil.clear(serverPlayer);
+            GreatswordGuardBash.clear(serverPlayer);
         }
     }
 
