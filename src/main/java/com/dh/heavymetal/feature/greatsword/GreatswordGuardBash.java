@@ -5,9 +5,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashMap;
@@ -20,6 +23,7 @@ public final class GreatswordGuardBash {
     private static final double MIN_DOT = Math.cos(Math.toRadians(HALF_ANGLE));
 
     private static final double KNOCKBACK = 0.8;
+    private static final double MIN_KNOCKBACK = 0.25;
     private static final int COOLDOWN_TICKS = 20;
 
     public static final int DURATION_TICKS = 10;
@@ -117,12 +121,35 @@ public final class GreatswordGuardBash {
 
         for (Mob target : targets) {
             Vec3 direction = player.position().subtract(target.position());
-            target.knockback(KNOCKBACK, direction.x, direction.z);
+            applyKnockback(target, direction);
         }
 
         GreatswordSounds.GUARD_BASH.play(player);
         if (!targets.isEmpty())
             GreatswordSounds.GUARD_BASH_IMPACT.play(player);
+    }
+
+    private static void applyKnockback(Mob target, Vec3 direction) {
+        LivingKnockBackEvent event = CommonHooks.onLivingKnockBack(target, (float) KNOCKBACK, direction.x, direction.z);
+        if (event.isCanceled())
+            return;
+
+        double strength = event.getStrength();
+        if (!Double.isFinite(strength) || strength <= 0.0)
+            return;
+
+        double resistance = Math.clamp(target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0, 1.0);
+        strength = Math.clamp(strength * (1.0 - resistance), MIN_KNOCKBACK, strength);
+
+        Vec3 impulse = new Vec3(-event.getRatioX(), 0.0, -event.getRatioZ()).normalize().scale(strength);
+        if (impulse.lengthSqr() < 0.000001)
+            return;
+
+        Vec3 velocity = target.getDeltaMovement();
+        target.setDeltaMovement(velocity.x * 0.5 + impulse.x, target.onGround() ? Math.min(0.4, velocity.y * 0.5 + strength) : velocity.y, velocity.z * 0.5 + impulse.z);
+
+        target.hasImpulse = true;
+        target.hurtMarked = true;
     }
 
     public static void clear(ServerPlayer player) {
