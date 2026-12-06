@@ -19,10 +19,10 @@ public final class AerialMotion {
     private static final ResourceLocation MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "aerial_gravity");
 
     private static final double GRAVITY_MULTIPLIER = 0.2;
-    private static final float AIR_CONTROL_MULTIPLIER = 0.65F;
+    private static final float AIR_CONTROL_MULTIPLIER = 0.5F;
 
     private static final int SUSPEND_TICKS = 16;
-    private static final int RESTORE_TICKS = 12;
+    private static final int RESTORE_TICKS = 8;
 
     private static final Map<ServerPlayer, State> STATES = new HashMap<>();
 

@@ -64,7 +64,8 @@ public final class GreatswordCombatHud {
         int secondReadyTick = GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS;
 
         return switch (HeavyMetalClient.getCombatPhase()) {
-            case IDLE -> 1.0F;
+            case IDLE -> !player.onGround() && HeavyMetalClient.hasUsedAerialAttack() ? 0.0F : 1.0F;
+            case AERIAL_ATTACK -> 0.0F;
             case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);
             case ATTACK_02 -> progress(elapsed, secondReadyTick);
             case RECOVERY_01 -> elapsed < RECOVERY_CHAIN_TICKS ? 1.0F : progress(elapsed, GreatswordAttack.FIRST.recoveryTicks - RECOVERY_CANCEL_TICKS);

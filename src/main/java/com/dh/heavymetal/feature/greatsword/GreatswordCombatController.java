@@ -65,7 +65,9 @@ public final class GreatswordCombatController {
             }
 
             if (elapsed >= attack.durationTicks) {
-                if (attackQueued && attack == GreatswordAttack.FIRST && !cancelled)
+                if (attack == GreatswordAttack.AERIAL)
+                    finishRecovery(player);
+                else if (player.onGround() && attackQueued && attack == GreatswordAttack.FIRST && !cancelled)
                     startAttack(player, GreatswordAttack.SECOND);
                 else
                     startRecovery(player);
@@ -109,7 +111,7 @@ public final class GreatswordCombatController {
     }
 
     public double getMovementMultiplier(ServerPlayer player) {
-        if (state == State.IDLE || cancelled || attack == null)
+        if (state == State.IDLE || cancelled || attack == null || attack == GreatswordAttack.AERIAL)
             return 1.0;
 
         int elapsed = Math.max(0, player.tickCount - startTick);
@@ -129,7 +131,12 @@ public final class GreatswordCombatController {
     }
 
     private void onSuccessfulHit(ServerPlayer player, int hitCount) {
-        int attackIndex = attack == GreatswordAttack.FIRST ? 1 : 2;
+        int attackIndex = switch (attack) {
+            case FIRST -> 1;
+            case SECOND -> 2;
+            case AERIAL -> HitFeedbackPayload.AERIAL;
+        };
+
         GreatswordSounds.playImpact(player, attack);
         PacketDistributor.sendToPlayer(player, new HitFeedbackPayload(attackIndex, hitCount));
     }
@@ -142,20 +149,19 @@ public final class GreatswordCombatController {
             return;
 
         int elapsed = player.tickCount - startTick;
-
         switch (state) {
-            case IDLE -> startAttack(player, GreatswordAttack.FIRST);
+            case IDLE -> startReadyAttack(player);
 
             case ATTACK -> {
-                if (attack == GreatswordAttack.FIRST && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
+                if (player.onGround() && attack == GreatswordAttack.FIRST && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
                     attackQueued = true;
             }
 
             case RECOVERY -> {
-                if (attack == GreatswordAttack.FIRST && elapsed < RECOVERY_CHAIN_TICKS)
+                if (player.onGround() && attack == GreatswordAttack.FIRST && elapsed < RECOVERY_CHAIN_TICKS)
                     startAttack(player, GreatswordAttack.SECOND);
                 else if (canCancelRecovery(player))
-                    startAttack(player, GreatswordAttack.FIRST);
+                    startReadyAttack(player);
             }
         }
     }
@@ -198,10 +204,21 @@ public final class GreatswordCombatController {
         rotationAnchor = null;
         swingSoundPlayed = false;
 
-        if (attack == GreatswordAttack.FIRST && !player.onGround())
-            AerialMotion.start(player);
+        sendPhase(player, switch (attack) {
+            case FIRST -> CombatStatePayload.Phase.ATTACK_01;
+            case SECOND -> CombatStatePayload.Phase.ATTACK_02;
+            case AERIAL -> CombatStatePayload.Phase.AERIAL_ATTACK;
+        });
+    }
 
-        sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.ATTACK_01 : CombatStatePayload.Phase.ATTACK_02);
+    private void startReadyAttack(ServerPlayer player) {
+        if (player.onGround()) {
+            startAttack(player, GreatswordAttack.FIRST);
+            return;
+        }
+
+        if (AerialMotion.start(player))
+            startAttack(player, GreatswordAttack.AERIAL);
     }
 
     private void startRecovery(ServerPlayer player) {

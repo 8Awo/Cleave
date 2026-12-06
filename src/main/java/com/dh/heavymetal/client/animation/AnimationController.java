@@ -311,6 +311,7 @@ public final class AnimationController {
         switch (phase) {
             case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
             case ATTACK_02 -> startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
+            case AERIAL_ATTACK -> startAttack(3, nowTick, 2.0);
             case RECOVERY_01, RECOVERY_02 -> {
                 attackIndex = phase == Phase.RECOVERY_01 ? 1 : 2;
                 startRecovery(nowTick);
@@ -334,7 +335,7 @@ public final class AnimationController {
             blendFrom = null;
         }
 
-        if (state == State.ATTACK && (phase == Phase.ATTACK_01 || phase == Phase.ATTACK_02))
+        if (state == State.ATTACK && (phase == Phase.ATTACK_01 || phase == Phase.ATTACK_02 || phase == Phase.AERIAL_ATTACK))
             weaponTrail.begin(active.clip(), nowTick - elapsedTicks);
     }
 

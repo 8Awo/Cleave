@@ -50,6 +50,7 @@ public final class HeavyMetalClient {
     private static int guardBashStartTick = -1;
 
     private static GreatswordAim rotationAnchor;
+    private static boolean aerialAttackUsed;
 
     @SubscribeEvent
     public static void onMovementInput(MovementInputUpdateEvent event) {
@@ -185,6 +186,7 @@ public final class HeavyMetalClient {
         GreatswordAttack attack = switch (combatPhase) {
             case ATTACK_01 -> GreatswordAttack.FIRST;
             case ATTACK_02 -> GreatswordAttack.SECOND;
+            case AERIAL_ATTACK -> GreatswordAttack.AERIAL;
             default -> null;
         };
 
@@ -248,8 +250,10 @@ public final class HeavyMetalClient {
     public static void onClientTick(ClientTickEvent.Post event) {
         LocalPlayer player = Minecraft.getInstance().player;
         syncController(player);
-        getRotationAnchor(player);
+        if (player != null && player.onGround())
+            aerialAttackUsed = false;
 
+        getRotationAnchor(player);
         if (controller == null)
             return;
         controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround(), isGuarding(player), player.isCrouching());
@@ -303,6 +307,7 @@ public final class HeavyMetalClient {
         GreatswordAttack attack = switch (combatPhase) {
             case ATTACK_01 -> GreatswordAttack.FIRST;
             case ATTACK_02 -> GreatswordAttack.SECOND;
+            case AERIAL_ATTACK -> GreatswordAttack.AERIAL;
             default -> null;
         };
 
@@ -334,6 +339,8 @@ public final class HeavyMetalClient {
 
         if (phase == Phase.GUARD_BASH)
             guardBashStartTick = player.tickCount;
+        if (phase == Phase.AERIAL_ATTACK)
+            aerialAttackUsed = true;
         if (controller != null)
             controller.applyCombatPhase(phase, player.tickCount, 0, isGuarding(player));
     }
@@ -381,12 +388,17 @@ public final class HeavyMetalClient {
         combatPhase = Phase.IDLE;
         combatPhaseTick = 0;
         guardBashStartTick = -1;
+        aerialAttackUsed = false;
 
         rotationAnchor = null;
         controller = null;
         controllerPlayer = null;
         INERTIA.reset();
         CAMERA_IMPULSE.reset();
+    }
+
+    public static boolean hasUsedAerialAttack() {
+        return aerialAttackUsed;
     }
 
     private static float getHorizontalSpeed(LocalPlayer player) {
@@ -457,11 +469,19 @@ public final class HeavyMetalClient {
             case 1 -> combatPhase == Phase.ATTACK_01;
             case 2 -> combatPhase == Phase.ATTACK_02;
             case HitFeedbackPayload.GUARD_BASH -> combatPhase == Phase.GUARD_BASH;
+            case HitFeedbackPayload.AERIAL -> combatPhase == Phase.AERIAL_ATTACK;
             default -> false;
         };
 
         if (!matchingAttack)
             return;
+
+        if (payload.attackIndex() == HitFeedbackPayload.AERIAL) {
+            float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.18F;
+
+            CAMERA_IMPULSE.trigger(-160.0F * strength, 60.0F * strength);
+            return;
+        }
 
         if (payload.attackIndex() == HitFeedbackPayload.GUARD_BASH) {
             float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.18F;
