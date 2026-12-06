@@ -332,6 +332,20 @@ test('timed markers export single hit notifies and paired trail windows without 
     assert.deepEqual(markers, original);
 });
 
+test('equip sound markers export the runtime notify type with or without the optional prefix', async () => {
+    for (const marker of ['equip_sound', 'hm:equip_sound']) {
+        const h = harness({duration: 1});
+        h.animations[1].name = 'equip';
+        h.animations[1].markers = [{name: marker, time: 0.25}];
+        const {output, messages} = await h.run();
+        assert.deepEqual(messages, []);
+        const clip = JSON.parse(output[0].content);
+        assert.equal(clip.frames.length, 61);
+        assert.deepEqual(clip.notifies, [{type: 'equip_sound', time: 0.25}]);
+        assert.deepEqual(clip.states, []);
+    }
+});
+
 test('invalid timed markers fail before any clip is baked or exported', async () => {
     for (const [markers, expected] of [
         [[{name: 'hm:unknown', time: 0.1}], /Unknown event.*unknown/],
@@ -339,6 +353,7 @@ test('invalid timed markers fail before any clip is baked or exported', async ()
         [[{name: 'sound+unknown', time: 0.1}], /Unknown event.*unknown/],
         [[{name: 'sound', time: 2}], /Invalid event time/],
         [[{name: 'hit', time: 2}], /Invalid event time/],
+        [[{name: 'equip_sound', time: 2}], /Invalid event time/],
         [[{name: 'hit_end', time: 0.2}], /hit_end.*use hit/i],
         [[{name: 'hm:hit_start', time: 0.2}], /hit_start.*use hit/i],
         [[{name: 'hit_start', time: 0.5}, {name: 'hit_end', time: 0.9}], /hit_start.*use hit/i],

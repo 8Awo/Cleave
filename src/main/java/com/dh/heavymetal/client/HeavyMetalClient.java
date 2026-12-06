@@ -216,10 +216,10 @@ public final class HeavyMetalClient {
 
         AnimationController.State state = controller.getState();
 
-        boolean enabled = state != AnimationController.State.ATTACK
-                && state != AnimationController.State.RECOVERY
-                && state != AnimationController.State.EQUIP
-                && state != AnimationController.State.GUARD;
+        boolean enabled = switch (state) {
+            case IDLE, WALK, SPRINT, AIRBORNE -> true;
+            default -> false;
+        };
         INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled);
     }
 

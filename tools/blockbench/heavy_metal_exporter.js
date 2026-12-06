@@ -204,7 +204,7 @@
     function exportEvents(animation, duration) {
         const commands = [];
         const label = animation.name + ': ';
-        const notifyTypes = new Set(['sound', 'hit']);
+        const notifyTypes = new Set(['sound', 'hit', 'equip_sound']);
         const statePattern = /^(trail)_(start|end)$/;
         const legacyHitPattern = /^hit_(start|end)$/;
         for (const marker of animation.markers ?? []) {
@@ -428,7 +428,7 @@
         author: 'HeavyMetal',
         icon: 'movie',
         description: 'Bake weapon, arms, camera, timed events and blade sockets into HeavyMetal viewmodel clips at 60 Hz.',
-        version: '1.4.0',
+        version: '1.5.0',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],

@@ -17,6 +17,11 @@ public final class AnimationController {
     private static final double RECOVERY_ENTER_BLEND_TICKS = 4.0;
     private static final double RECOVERY_EXIT_BLEND_TICKS = 6.0;
 
+    private static final double GUARD_ENTER_BLEND_TICKS = 2.0;
+    private static final double GUARD_IDLE_BLEND_TICKS = 2.0;
+    private static final double GUARD_EXIT_BLEND_TICKS = 2.0;
+    private static final double GUARD_LOCOMOTION_BLEND_TICKS = 3.0;
+
     public enum State {
         EQUIP,
         IDLE,
@@ -25,7 +30,9 @@ public final class AnimationController {
         AIRBORNE,
         ATTACK,
         RECOVERY,
-        GUARD
+        GUARD_ENTER,
+        GUARD,
+        GUARD_EXIT
     }
 
     private final ViewmodelAnimation.Clips clips;
@@ -75,7 +82,9 @@ public final class AnimationController {
             case WALK -> clips.walk();
             case SPRINT -> clips.sprint();
             case AIRBORNE -> clips.airborne();
+            case GUARD_ENTER -> clips.guardEnter();
             case GUARD -> clips.guard();
+            case GUARD_EXIT -> clips.guardExit();
             case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
     }
@@ -161,16 +170,8 @@ public final class AnimationController {
         if (state == State.ATTACK || state == State.RECOVERY)
             return;
 
-        if (guarding) {
-            if (state != State.GUARD)
-                transitionTo(State.GUARD, nowTick, 5.0);
+        if (updateGuard(nowTick, guarding, desired))
             return;
-        }
-
-        if (state == State.GUARD) {
-            transitionTo(desired, nowTick, 4.0);
-            return;
-        }
 
         if (!isLocomotion(state) && !active.isFinished(nowTick))
             return;
@@ -198,6 +199,32 @@ public final class AnimationController {
 
         float rate = Mth.lerp(0.35F, active.playbackRate(), targetRate);
         active.setPlaybackRate(nowTick, rate);
+    }
+
+    private boolean updateGuard(double nowTick, boolean guarding, State desired) {
+        if (guarding) {
+            if (state == State.GUARD_ENTER) {
+                if (active.isFinished(nowTick))
+                    transitionTo(State.GUARD, nowTick, GUARD_IDLE_BLEND_TICKS);
+            } else if (state != State.GUARD)
+                transitionTo(State.GUARD_ENTER, nowTick, GUARD_ENTER_BLEND_TICKS);
+
+            return true;
+        }
+
+        if (state == State.GUARD_ENTER || state == State.GUARD) {
+            transitionTo(State.GUARD_EXIT, nowTick, GUARD_EXIT_BLEND_TICKS);
+            return true;
+        }
+
+        if (state == State.GUARD_EXIT) {
+            if (active.isFinished(nowTick))
+                transitionTo(desired, nowTick, GUARD_LOCOMOTION_BLEND_TICKS);
+
+            return true;
+        }
+
+        return false;
     }
 
     private State getLocomotionState(boolean sprinting) {

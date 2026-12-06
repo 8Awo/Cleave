@@ -1,6 +1,6 @@
 # HeavyMetal Animation Exporter
 
-HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.4.0부터는 12강의 단발성 `hit` Notify를 지원하며, 잔상만 Notify State로 내보냅니다. 이벤트 마커에는 `hm:` 접두사가 필요하지 않습니다.
+HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.5.0에서는 장착 효과음용 `equip_sound` Notify를 추가했습니다. 이벤트 마커에는 `hm:` 접두사가 필요하지 않습니다.
 
 ## 설치 및 사용
 
@@ -88,7 +88,7 @@ Blockbench가 계산한 보간 및 최종 그룹 행렬을 사용하며, 한 번
 
 ## Animation Notify 및 Notify State
 
-Animate 모드에서 공격 클립을 선택한 후 타임라인의 **Set Marker**(Ctrl+M)로 마커를 추가하고, 더블 클릭하여 이름을 설정합니다.
+Animate 모드에서 클립을 선택한 후 타임라인의 **Set Marker**(Ctrl+M)로 마커를 추가하고, 더블 클릭하여 이름을 설정합니다.
 
 | 마커 이름 | 예시 시간(초) | 의미 |
 |---|---:|---|
@@ -96,6 +96,7 @@ Animate 모드에서 공격 클립을 선택한 후 타임라인의 **Set Marker
 | `sound` | 0.45 | 효과음 이벤트 |
 | `hit` | 0.50 | 단발 타격 시점 |
 | `trail_end` | 1.00 | 잔상 활성화 종료 |
+| `equip_sound` | 0.25 | 장착 클립의 장착 효과음 |
 
 시간은 실제 공격 모션에 맞게 조정하면 됩니다. 같은 시점에 효과음과 타격이 필요하면 `sound+hit`처럼 한 마커에 합칠 수 있습니다. 유효한 이름의 기존 `hm:` 마커도 그대로 인식합니다. 구형 `hit_start`, `hit_end` 마커는 삭제하고 한 개의 `hit` 마커로 교체하세요. 구형 마커가 남아 있으면 Exporter가 오류를 표시합니다.
 
@@ -118,6 +119,7 @@ Animate 모드에서 공격 클립을 선택한 후 타임라인의 **Set Marker
 - 잔상 구간의 시작과 종료가 쌍을 이루어야 합니다. 두 `trail` 구간은 겹칠 수 없으며, 연속된다면 `trail_end+trail_start`로 연결할 수 있습니다.
 - 애니메이션 길이 밖의 이벤트, 이벤트 마커에 결합된 지원하지 않는 이름, 누락된 시작 또는 종료, 길이가 0인 구간은 베이크 전에 오류로 표시합니다.
 - 현재 서버의 피해 판정 시점은 `GreatswordAttack`에서 별도로 정의합니다. `hit` Notify를 옮겨도 서버의 타격 틱은 자동으로 변경되지 않습니다.
+- `equip` 클립에서 장착 효과음을 원하는 시점에 `equip_sound` 마커를 설정합니다. 현재 런타임은 이 Notify로 장착음을 재생하고, 휘두름 소리는 서버에서 동기화합니다.
 
 ## 칼날 소켓 (Socket & Collision Rig)
 
@@ -143,9 +145,9 @@ Animate 모드에서 공격 클립을 선택한 후 타임라인의 **Set Marker
 
 ## 현재 런타임 호환성
 
-[HeavyMetal 4812f8d](https://github.com/zinkaive/HeavyMetal/commit/4812f8d48556ba2a6de3201d203717b99075ce06)의 `ViewmodelAnimation`은 무기, 카메라, 양팔, Notify, Notify State 및 BladeRig를 읽습니다.
+[HeavyMetal 1d079ab](https://github.com/zinkaive/HeavyMetal/commit/1d079ab)의 `ViewmodelAnimation`은 무기, 카메라, 양팔, Notify, Notify State 및 BladeRig를 읽습니다.
 
-1.4.0부터는 최신 런타임의 허용 타입과 일치하게 `notifies`에는 `sound`, `hit`만, `states`에는 `trail`만 기록합니다. 기존 Transform과 BladeRig의 규약은 유지됩니다. 구형 `hit` State가 들어 있는 공격 JSON은 새 런타임에서 로드되지 않으므로 공격 클립을 다시 내보내야 합니다.
+1.5.0은 최신 런타임의 허용 타입과 일치하게 `notifies`에는 `sound`, `hit`, `equip_sound`를, `states`에는 `trail`만 기록합니다. 기존 Transform과 BladeRig의 규약은 유지됩니다. 구형 `hit` State가 들어 있는 공격 JSON은 새 런타임에서 로드되지 않으므로 공격 클립을 다시 내보내야 합니다.
 
 ## 검증
 
@@ -156,6 +158,7 @@ Animate 모드에서 공격 클립을 선택한 후 타임라인의 **Set Marker
 - 1.2.0의 자동 테스트는 여러 마커의 정렬, 동시 이벤트, 구간 연결, 이벤트가 없는 클립, 잘못된 마커의 일괄 내보내기 차단을 포함합니다. 설치된 Blockbench 5.2.3의 마커 API와 시간 규약도 확인했습니다.
 - 1.3.0에서는 설치된 Blockbench의 Locator/Null Object 실제 위치 규약을 확인했고, 소켓 좌표로부터 재구성한 모든 베이크 프레임의 위치가 씬 소켓 위치와 일치하는 것 및 잘못된 소켓 설정 차단을 테스트했습니다.
 - 1.4.0에서는 단독 및 결합 `hit` Notify, `trail` 구간, 구형 `hit_start/end` 마커의 검증을 테스트했습니다.
+- 1.5.0에서는 장착 효과음 Notify의 내보내기와 시간 검증을 테스트했습니다.
 - **Blockbench UI에서 실제 설치하거나 내보내기를 실행하지 않았으며 Minecraft도 실행하지 않았습니다.** 자동 테스트의 편집기 API 부분은 테스트 더블입니다.
 
 재현하려면 이 폴더에서 다음 명령을 실행합니다. 테스트에는 Blockbench Desktop의 `resources/app.asar`와 Node.js가 필요합니다. 기본 설치 경로와 다르면 `BLOCKBENCH_ASAR` 환경 변수에 실제 경로를 지정하세요. 플러그인 자체를 설치할 때 npm이나 Node.js는 별도로 필요하지 않습니다.
