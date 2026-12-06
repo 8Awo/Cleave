@@ -5,6 +5,8 @@ import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -18,58 +20,91 @@ import java.util.Map;
 public final class AerialMotion {
     private static final ResourceLocation MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "aerial_gravity");
 
-    private static final double GRAVITY_MULTIPLIER = 0.05;
+    private static final double GRAVITY_MULTIPLIER = 0.0;
     private static final float AIR_CONTROL_MULTIPLIER = 0.4F;
 
     private static final int SUSPEND_TICKS = 14;
     private static final int RESTORE_TICKS = 4;
 
-    private static final Map<ServerPlayer, State> STATES = new HashMap<>();
+    private static final double RISING_VELOCITY = 0.72;
+    private static final int RISING_ASCENT_TICKS = 8;
+    private static final int RISING_SUSPEND_TICKS = 32;
+    private static final int RISING_RESTORE_TICKS = 4;
+
+    private static final Map<LivingEntity, State> STATES = new HashMap<>();
 
     private static final class State {
         final int startTick;
         final ItemStack weapon;
+        final boolean rising;
 
         boolean active = true;
+        boolean leftGround;
 
-        State(ServerPlayer player) {
-            startTick = player.tickCount;
-            weapon = player.getMainHandItem();
+        State(LivingEntity entity, boolean rising) {
+            this.startTick = entity.tickCount;
+            this.rising = rising;
+            this.leftGround = !entity.onGround();
+            this.weapon = entity instanceof ServerPlayer player ? player.getMainHandItem() : ItemStack.EMPTY;
         }
     }
 
-    public static void tick(ServerPlayer player) {
-        State state = STATES.get(player);
+    public static void tick(LivingEntity entity) {
+        State state = STATES.get(entity);
         if (state == null)
             return;
 
-        if (player.onGround() || !player.isAlive()) {
-            clear(player);
+        int elapsed = entity.tickCount - state.startTick;
+
+        if (!entity.isAlive()) {
+            clear(entity);
+            return;
+        }
+
+        if (!entity.onGround())
+            state.leftGround = true;
+        else if (state.leftGround || elapsed >= RISING_ASCENT_TICKS) {
+            clear(entity);
             return;
         }
 
         if (!state.active)
             return;
 
-        if (!isValid(player) || player.getMainHandItem() != state.weapon) {
-            stop(player, state);
+        if (entity instanceof ServerPlayer player) {
+            if (!isValid(player) || player.getMainHandItem() != state.weapon) {
+                stop(player, state);
+                return;
+            }
+        }
+
+        if (entity instanceof Mob mob && !isValidMob(mob)) {
+            clear(mob);
             return;
         }
 
-        int elapsed = player.tickCount - state.startTick;
-        if (elapsed < SUSPEND_TICKS)
+        int ascentTicks = state.rising ? RISING_ASCENT_TICKS : 0;
+        int suspendTicks = state.rising ? RISING_SUSPEND_TICKS : SUSPEND_TICKS;
+        int restoreTicks = state.rising ? RISING_RESTORE_TICKS : RESTORE_TICKS;
+        if (elapsed < ascentTicks)
             return;
 
-        if (elapsed >= SUSPEND_TICKS + RESTORE_TICKS) {
-            stop(player, state);
+        int airTime = elapsed - ascentTicks;
+        if (airTime < suspendTicks) {
+            setGravityMultiplier(entity, GRAVITY_MULTIPLIER);
             return;
         }
 
-        double alpha = Math.clamp((double) (elapsed - SUSPEND_TICKS) / RESTORE_TICKS, 0.0, 1.0);
+        if (airTime >= suspendTicks + restoreTicks) {
+            stop(entity, state);
+            return;
+        }
+
+        double alpha = Math.clamp((double) (airTime - suspendTicks) / restoreTicks, 0.0, 1.0);
         alpha = alpha * alpha * (3.0 - 2.0 * alpha);
 
-        double gravity = GRAVITY_MULTIPLIER + (1.0 - GRAVITY_MULTIPLIER) * alpha;
-        setGravityMultiplier(player, gravity);
+        double gravity = Mth.lerp(alpha, GRAVITY_MULTIPLIER, 1.0);
+        setGravityMultiplier(entity, gravity);
     }
 
     public static boolean start(ServerPlayer player) {
@@ -80,24 +115,72 @@ public final class AerialMotion {
         if (player.getAttribute(Attributes.GRAVITY) == null)
             return false;
 
-        STATES.put(player, new State(player));
+        STATES.put(player, new State(player, false));
         setGravityMultiplier(player, GRAVITY_MULTIPLIER);
 
         return true;
     }
 
-    private static void stop(ServerPlayer player, State state) {
+    private static void stop(LivingEntity entity, State state) {
         state.active = false;
-        setGravityMultiplier(player, 1.0);
+        setGravityMultiplier(entity, 1.0);
     }
 
-    public static void clear(ServerPlayer player) {
-        STATES.remove(player);
-        setGravityMultiplier(player, 1.0);
+    public static void clear(LivingEntity entity) {
+        STATES.remove(entity);
+        setGravityMultiplier(entity, 1.0);
     }
 
-    private static void setGravityMultiplier(ServerPlayer player, double multiplier) {
-        AttributeInstance attribute = player.getAttribute(Attributes.GRAVITY);
+    private static void launch(LivingEntity entity, double horizontalMultiplier) {
+        STATES.put(entity, new State(entity, true));
+
+        Vec3 velocity = entity.getDeltaMovement();
+        entity.setDeltaMovement(velocity.x * horizontalMultiplier, RISING_VELOCITY, velocity.z * horizontalMultiplier);
+        entity.hasImpulse = true;
+        entity.hurtMarked = true;
+    }
+
+    public static void launchPlayer(ServerPlayer player) {
+        if (canLaunch(player))
+            launch(player, 1.0);
+    }
+
+    public static boolean launchTarget(Mob target) {
+        if (!isValidMob(target) || !target.onGround())
+            return false;
+        if (STATES.containsKey(target))
+            return false;
+        if (target.getAttribute(Attributes.GRAVITY) == null)
+            return false;
+
+        double resistance = target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
+        if (resistance >= 0.8)
+            return false;
+
+        launch(target, 0.25);
+
+        return true;
+    }
+
+    public static boolean canLaunch(ServerPlayer player) {
+        return isValid(player)
+                && player.onGround()
+                && !STATES.containsKey(player)
+                && player.getAttribute(Attributes.GRAVITY) != null;
+    }
+
+    private static boolean isValidMob(Mob mob) {
+        return mob.isAlive()
+                && !mob.isPassenger()
+                && !mob.isNoGravity()
+                && !mob.isInWater()
+                && !mob.isInLava()
+                && !mob.onClimbable()
+                && !mob.isFallFlying();
+    }
+
+    private static void setGravityMultiplier(LivingEntity entity, double multiplier) {
+        AttributeInstance attribute = entity.getAttribute(Attributes.GRAVITY);
         if (attribute == null)
             return;
 

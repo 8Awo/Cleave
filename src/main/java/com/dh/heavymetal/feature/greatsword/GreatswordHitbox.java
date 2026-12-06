@@ -1,8 +1,10 @@
 package com.dh.heavymetal.feature.greatsword;
 
+import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import com.dh.heavymetal.network.DebugHitboxPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -36,16 +38,26 @@ public final class GreatswordHitbox {
         float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
         damage *= attack.damageMultiplier;
 
+        boolean rising = attack == GreatswordAttack.FIRST && player.isCrouching() && AerialMotion.canLaunch(player);
+        boolean launched = false;
+
         int hitCount = 0;
 
         for (LivingEntity target : targets) {
             AABB targetBox = target.getBoundingBox();
+
             if (!GreatswordKnockback.hurt(player, target, attack, damage, aim))
                 continue;
 
             hitCount++;
             GreatswordImpactEffects.spawn(player, targetBox);
+
+            if (rising && target instanceof Mob mob && AerialMotion.launchTarget(mob))
+                launched = true;
         }
+
+        if (launched)
+            AerialMotion.launchPlayer(player);
 
         return hitCount;
     }
