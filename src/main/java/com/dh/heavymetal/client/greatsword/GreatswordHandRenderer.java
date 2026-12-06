@@ -4,20 +4,14 @@ import com.dh.heavymetal.client.animation.GuardImpact;
 import com.dh.heavymetal.client.animation.ViewmodelAnimation;
 import com.dh.heavymetal.client.animation.ViewmodelArmRenderer;
 import com.dh.heavymetal.client.animation.WeaponTrail;
-import com.dh.heavymetal.client.render.HeavyMetalRenderTypes;
-import com.dh.heavymetal.client.render.HeavyMetalShaders;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 public final class GreatswordHandRenderer {

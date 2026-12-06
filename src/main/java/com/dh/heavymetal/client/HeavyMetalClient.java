@@ -10,14 +10,14 @@ import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
 import com.dh.heavymetal.feature.greatsword.GreatswordMovement;
 import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
 import com.dh.heavymetal.network.AttackRequestPayload;
+import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import com.dh.heavymetal.network.GuardImpactPayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
-import com.dh.heavymetal.registry.ModItems;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -29,10 +29,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.*;
-import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import com.dh.heavymetal.network.CombatStatePayload.Phase;
-import net.minecraft.client.multiplayer.ClientLevel;
 
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID, value = Dist.CLIENT)
 public final class HeavyMetalClient {
@@ -72,10 +69,7 @@ public final class HeavyMetalClient {
     @SubscribeEvent
     public static void onVanillaAttack(InputEvent.InteractionKeyMappingTriggered event) {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || !event.isAttack())
-            return;
-
-        if (!player.getMainHandItem().is(ModItems.GREATSWORD.get()))
+        if (!event.isAttack() || !GreatswordTwoHanded.isHoldingMainHand(player))
             return;
 
         event.setSwingHand(false);
@@ -263,7 +257,7 @@ public final class HeavyMetalClient {
     }
 
     private static boolean isGuarding(LocalPlayer player) {
-        return player != null && player.isUsingItem() && player.getUseItem().is(ModItems.GREATSWORD.get());
+        return player != null && player.isUsingItem() && GreatswordTwoHanded.isGreatsword(player.getUseItem());
     }
 
     public static float getRotationRelease(LocalPlayer player) {
@@ -316,7 +310,7 @@ public final class HeavyMetalClient {
 
         if (controller == null || controllerPlayer != player || controller.clips() != clips) {
             controllerPlayer = player;
-            controller = new AnimationController(clips, player.tickCount, GreatswordNotifyHandler::onNotify, GreatswordNotifyHandler::onState);
+            controller = new AnimationController(clips, player.tickCount, GreatswordNotifyHandler::onNotify);
             if (combatPhase != Phase.IDLE) {
                 int elapsed = Math.max(0, player.tickCount - combatPhaseTick);
                 controller.applyCombatPhase(combatPhase, player.tickCount, elapsed);

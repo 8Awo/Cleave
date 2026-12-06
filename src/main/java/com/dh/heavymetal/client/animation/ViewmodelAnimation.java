@@ -26,7 +26,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     private Clips clips;
 
-    public record Frame(float[] position, float[] rotation, float[] cameraPosition, float[] cameraRotation, float cameraFovOffset, ArmFrame rightArm, ArmFrame leftArm) {};
+    public record Frame(float[] position, float[] rotation, float[] cameraPosition, float[] cameraRotation, float cameraFovOffset, ArmFrame rightArm, ArmFrame leftArm) {}
     public record Pose(Vector3f position, Quaternionf rotation, Vector3f cameraPosition, Quaternionf cameraRotation, float cameraFovOffset, ArmPose rightArm, ArmPose leftArm) {
         public static Pose blend(Pose a, Pose b, float alpha) {
             alpha = Mth.clamp(alpha, 0.0f, 1.0f);
@@ -51,10 +51,10 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
                     new Quaternionf(a.rotation()).slerp(b.rotation(), alpha).normalize()
             );
         }
-    };
+    }
 
-    public record ArmFrame(float[] position, float[] rotation) {};
-    public record ArmPose(Vector3f position, Quaternionf rotation) {};
+    public record ArmFrame(float[] position, float[] rotation) {}
+    public record ArmPose(Vector3f position, Quaternionf rotation) {}
     public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint, Clip airborne, Clip attack2, Clip recovery1, Clip recovery2, Clip guard) {
         public Clip attack(int index) {
             return switch (index) {
@@ -71,7 +71,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
                 default -> throw new IllegalArgumentException("Invalid recovery index: " + index);
             };
         }
-    };
+    }
 
     public record Clip(float duration, Frame[] frames, Notify[] notifies, NotifyState[] states, BladeRig blade) {
         public Clip {
@@ -93,7 +93,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
             Frame b = frames[second];
 
             Vector3f position = toVector(a.position()).lerp(toVector(b.position()), alpha);
-            Quaternionf rotation = toQuaternion(a.rotation()).slerp(toQuaternion(b.rotation), alpha);
+            Quaternionf rotation = toQuaternion(a.rotation()).slerp(toQuaternion(b.rotation()), alpha);
 
             Vector3f cameraPosition = toVector(a.cameraPosition()).lerp(toVector(b.cameraPosition()), alpha);
             Quaternionf cameraRotation = toQuaternion(a.cameraRotation()).slerp(toQuaternion(b.cameraRotation()), alpha);
@@ -147,7 +147,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     private static Clip load(ResourceManager manager, String name) throws IOException {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("heavy_metal", "animations/greatsword/" + name + ".json");
-        try(BufferedReader reader = manager.openAsReader(id)) {
+        try (BufferedReader reader = manager.openAsReader(id)) {
             Clip clip = GSON.fromJson(reader, Clip.class);
             if (clip == null || clip.frames() == null || clip.frames().length == 0)
                 throw new IOException("Invalid animation: " + id);

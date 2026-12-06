@@ -1,6 +1,5 @@
 package com.dh.heavymetal.feature.greatsword;
 
-import com.dh.heavymetal.registry.ModItems;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
@@ -15,8 +14,7 @@ public final class GreatswordCombat {
                 && !player.isSpectator()
                 && !player.isSleeping()
                 && !player.isUsingItem()
-                && player.getMainHandItem().is(ModItems.GREATSWORD.get())
-                && player.getOffhandItem().isEmpty();
+                && GreatswordTwoHanded.canUse(player);
     }
 
     public static void requestAttack(ServerPlayer player) {
@@ -52,15 +50,6 @@ public final class GreatswordCombat {
             GreatswordMovement.clear(serverPlayer);
             GreatswordGuardRecoil.clear(serverPlayer);
         }
-    }
-
-    public static boolean canStartGuard(ServerPlayer player) {
-        if (!canAttack(player))
-            return false;
-
-        GreatswordCombatController controller = CONTROLLERS.get(player);
-
-        return controller == null || controller.isIdle();
     }
 
     public static boolean tryStartGuard(ServerPlayer player) {

@@ -1,8 +1,8 @@
 package com.dh.heavymetal.client.animation;
 
+import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import net.minecraft.util.Mth;
 
-import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import java.util.function.Consumer;
 
 public final class AnimationController {
@@ -30,7 +30,6 @@ public final class AnimationController {
 
     private final ViewmodelAnimation.Clips clips;
     private final Consumer<ViewmodelAnimation.Notify> notifyHandler;
-    private final Consumer<AnimationPlayer.WindowSlice> stateHandler;
 
     private final WeaponTrail weaponTrail = new WeaponTrail();
 
@@ -48,10 +47,9 @@ public final class AnimationController {
 
     private int attackIndex;
 
-    public AnimationController(ViewmodelAnimation.Clips clips, double nowTick, Consumer<ViewmodelAnimation.Notify> notifyHandler, Consumer<AnimationPlayer.WindowSlice> stateHandler) {
+    public AnimationController(ViewmodelAnimation.Clips clips, double nowTick, Consumer<ViewmodelAnimation.Notify> notifyHandler) {
         this.clips = clips;
         this.notifyHandler = notifyHandler;
-        this.stateHandler = stateHandler;
 
         if (clips.equip() != null && clips.equip().duration() > 0.0f) {
             state = State.EQUIP;
@@ -105,7 +103,7 @@ public final class AnimationController {
 
     private void beginTransition(State next, ViewmodelAnimation.Clip clip, double nowTick, double durationTicks) {
         weaponTrail.end(nowTick);
-        active.updateEvents(nowTick, notifyHandler, stateHandler);
+        active.updateNotifies(nowTick, notifyHandler);
 
         ViewmodelAnimation.Pose source = sample(nowTick);
         AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLooping(next));
@@ -150,7 +148,7 @@ public final class AnimationController {
     }
 
     public void tick(double nowTick, float speed, boolean sprinting, boolean grounded, boolean guarding) {
-        active.updateEvents(nowTick, notifyHandler, stateHandler);
+        active.updateNotifies(nowTick, notifyHandler);
 
         if (grounded) {
             moving = moving ? speed > 0.12f : speed > 0.25f;

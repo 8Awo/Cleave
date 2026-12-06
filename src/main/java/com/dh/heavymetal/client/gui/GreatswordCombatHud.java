@@ -4,19 +4,22 @@ import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.client.HeavyMetalClient;
 import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
 import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
-import com.dh.heavymetal.registry.ModItems;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
-import static com.dh.heavymetal.feature.greatsword.GreatswordCombatController.*;
+import static com.dh.heavymetal.feature.greatsword.GreatswordCombatController.INPUT_BUFFER_TICKS;
+import static com.dh.heavymetal.feature.greatsword.GreatswordCombatController.RECOVERY_CANCEL_TICKS;
+import static com.dh.heavymetal.feature.greatsword.GreatswordCombatController.RECOVERY_CHAIN_TICKS;
 
 public final class GreatswordCombatHud {
-    private static final int WIDTH = 14;
-    private static final int HEIGHT = 4;
-    private static final int OFFSET_Y = 10;
+    private static final int WIDTH = 15;
+    private static final int HEIGHT = 3;
+    private static final int OFFSET_Y = 8;
 
     private static final ResourceLocation BACKGROUND = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "textures/gui/attack_bar_background.png");
     private static final ResourceLocation PROGRESS = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "textures/gui/attack_bar_progress.png");
@@ -32,7 +35,7 @@ public final class GreatswordCombatHud {
                 && minecraft.getCameraEntity() == player
                 && minecraft.options.getCameraType().isFirstPerson()
                 && !minecraft.gui.getDebugOverlay().showDebugScreen()
-                && player.getMainHandItem().is(ModItems.GREATSWORD.get());
+                && GreatswordTwoHanded.isHoldingMainHand(player);
     }
 
     public static void render(GuiGraphics graphics, float partialTick) {
@@ -40,27 +43,25 @@ public final class GreatswordCombatHud {
             return;
 
         LocalPlayer player = Minecraft.getInstance().player;
-        float elapsed = HeavyMetalClient.getCombatElapsed(player, partialTick);
-
-        float progress = 0.0F;
-        if (GreatswordTwoHanded.canUse(player) && !player.isUsingItem()) {
-            progress = switch (HeavyMetalClient.getCombatPhase()) {
-                case IDLE -> 1.0F;
-                case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);
-                case ATTACK_02 -> progress(elapsed, GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS);
-                case RECOVERY_01 -> elapsed < RECOVERY_CHAIN_TICKS ? 1.0F : recoveryProgress(elapsed, GreatswordAttack.FIRST);
-                case RECOVERY_02 -> progress(GreatswordAttack.SECOND.durationTicks + elapsed, GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS);
-            };
-        }
-
         int x = (graphics.guiWidth() - WIDTH) / 2;
         int y = graphics.guiHeight() / 2 + OFFSET_Y;
 
-        drawBar(graphics, x, y, progress);
+        drawBar(graphics, x, y, getProgress(player, partialTick));
     }
 
-    private static float recoveryProgress(float elapsed, GreatswordAttack attack) {
-        return progress(elapsed, attack.recoveryTicks - RECOVERY_CANCEL_TICKS);
+    private static float getProgress(LocalPlayer player, float partialTick) {
+        if (!GreatswordTwoHanded.canUse(player) || player.isUsingItem())
+            return 0.0F;
+
+        float elapsed = HeavyMetalClient.getCombatElapsed(player, partialTick);
+        int secondReadyTick = GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS;
+        return switch (HeavyMetalClient.getCombatPhase()) {
+            case IDLE -> 1.0F;
+            case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);
+            case ATTACK_02 -> progress(elapsed, secondReadyTick);
+            case RECOVERY_01 -> elapsed < RECOVERY_CHAIN_TICKS ? 1.0F : progress(elapsed, GreatswordAttack.FIRST.recoveryTicks - RECOVERY_CANCEL_TICKS);
+            case RECOVERY_02 -> progress(GreatswordAttack.SECOND.durationTicks + elapsed, secondReadyTick);
+        };
     }
 
     private static float progress(float elapsed, int duration) {
@@ -71,9 +72,23 @@ public final class GreatswordCombatHud {
     }
 
     private static void drawBar(GuiGraphics graphics, int x, int y, float progress) {
-        graphics.blit(BACKGROUND, x, y, 0, 0, WIDTH, HEIGHT, WIDTH, HEIGHT);
-        int filled = Mth.floor(WIDTH * progress);
-        if (filled > 0)
-            graphics.blit(PROGRESS, x, y, 0, 0, filled, HEIGHT, WIDTH, HEIGHT);
+        RenderSystem.enableBlend();
+        RenderSystem.blendFuncSeparate(
+                GlStateManager.SourceFactor.ONE_MINUS_DST_COLOR,
+                GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR,
+                GlStateManager.SourceFactor.ONE,
+                GlStateManager.DestFactor.ZERO
+        );
+
+        try {
+            graphics.blit(BACKGROUND, x, y, 0, 0, WIDTH, HEIGHT, WIDTH, HEIGHT);
+
+            int filled = Mth.floor(WIDTH * progress);
+            if (filled > 0)
+                graphics.blit(PROGRESS, x, y, 0, 0, filled, HEIGHT, WIDTH, HEIGHT);
+        } finally {
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableBlend();
+        }
     }
 }

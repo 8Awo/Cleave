@@ -11,9 +11,6 @@ public class AnimationPlayer {
     private float playbackRate;
 
     private int nextNotifyIndex;
-    private float previousEventTime;
-
-    public record WindowSlice(ViewmodelAnimation.Clip clip, ViewmodelAnimation.NotifyState state, float from, float to) {}
 
     public AnimationPlayer(ViewmodelAnimation.Clip clip, double nowTick, boolean looping) {
         this.clip = clip;
@@ -22,7 +19,7 @@ public class AnimationPlayer {
         this.playbackRate = 1.0F;
     }
 
-    public void updateEvents(double nowTick, Consumer<ViewmodelAnimation.Notify> notifyHandler, Consumer<WindowSlice> stateHandler) {
+    public void updateNotifies(double nowTick, Consumer<ViewmodelAnimation.Notify> notifyHandler) {
         if (looping)
             return;
 
@@ -36,21 +33,6 @@ public class AnimationPlayer {
             nextNotifyIndex++;
             notifyHandler.accept(notify);
         }
-
-        if (currentTime <= previousEventTime)
-            return;
-
-        for (ViewmodelAnimation.NotifyState state : clip.states()) {
-            if (state.start() >= currentTime)
-                break;
-
-            float from = Math.max(previousEventTime, state.start());
-            float to = Math.min(currentTime, state.end());
-            if (from < to)
-                stateHandler.accept(new WindowSlice(clip, state, from, to));
-        }
-
-        previousEventTime = currentTime;
     }
 
     private double getElapsedTime(double nowTick) {
@@ -60,7 +42,7 @@ public class AnimationPlayer {
     public float getTime(double nowTick) {
         float duration = clip.duration();
         if (duration <= 0.0f)
-                return 0.0f;
+            return 0.0f;
 
         double elapsed = getElapsedTime(nowTick);
         if (looping)
@@ -87,11 +69,11 @@ public class AnimationPlayer {
     public void seekSilently(double nowTick, float time) {
         seek(nowTick, time);
 
-        previousEventTime = getTime(nowTick);
+        float currentTime = getTime(nowTick);
         nextNotifyIndex = 0;
 
         ViewmodelAnimation.Notify[] notifies = clip.notifies();
-        while (nextNotifyIndex < notifies.length && notifies[nextNotifyIndex].time() <= previousEventTime)
+        while (nextNotifyIndex < notifies.length && notifies[nextNotifyIndex].time() <= currentTime)
             nextNotifyIndex++;
     }
 

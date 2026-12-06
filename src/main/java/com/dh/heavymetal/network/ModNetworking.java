@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-public final class  ModNetworking {
+public final class ModNetworking {
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("4");
         registrar.playToServer(
@@ -22,9 +22,7 @@ public final class  ModNetworking {
         registrar.playToClient(
                 DebugHitboxPayload.TYPE,
                 DebugHitboxPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    GreatswordDebugRenderer.show(payload.box());
-                }
+                (payload, context) -> GreatswordDebugRenderer.show(payload.box())
         );
         registrar.playToClient(
                 CombatStatePayload.TYPE,
