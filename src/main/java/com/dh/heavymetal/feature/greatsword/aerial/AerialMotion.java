@@ -20,16 +20,18 @@ import java.util.Map;
 public final class AerialMotion {
     private static final ResourceLocation MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "aerial_gravity");
 
-    private static final double GRAVITY_MULTIPLIER = 0.0;
-    private static final float AIR_CONTROL_MULTIPLIER = 0.4F;
+    private static final double GRAVITY_MULTIPLIER = 0.1;
+    private static final float AIR_CONTROL_MULTIPLIER = 0.3F;
 
-    private static final int SUSPEND_TICKS = 14;
+    private static final int SUSPEND_TICKS = 12;
     private static final int RESTORE_TICKS = 4;
 
     private static final double RISING_VELOCITY = 0.72;
     private static final int RISING_ASCENT_TICKS = 8;
     private static final int RISING_SUSPEND_TICKS = 32;
     private static final int RISING_RESTORE_TICKS = 4;
+
+    private static final float MAX_ATTACK_FALL_DISTANCE = 1.5F;
 
     private static final Map<LivingEntity, State> STATES = new HashMap<>();
 
@@ -109,6 +111,8 @@ public final class AerialMotion {
 
     public static boolean start(ServerPlayer player) {
         if (!isValid(player) || player.onGround())
+            return false;
+        if (player.fallDistance > MAX_ATTACK_FALL_DISTANCE)
             return false;
         if (STATES.containsKey(player))
             return false;
