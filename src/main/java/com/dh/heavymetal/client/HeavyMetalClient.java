@@ -37,6 +37,9 @@ public final class HeavyMetalClient {
     private static final CameraImpulse CAMERA_IMPULSE = new CameraImpulse();
     private static final GuardImpact GUARD_IMPACT = new GuardImpact();
 
+    private static final float VANILLA_USE_MOVEMENT_MULTIPLIER = 0.2F;
+    private static final float GUARD_MOVEMENT_MULTIPLIER = 0.5F;
+
     private static LocalPlayer combatPlayer;
     private static ClientLevel combatLevel;
 
@@ -45,6 +48,21 @@ public final class HeavyMetalClient {
     private static int guardBashStartTick = -1;
 
     private static GreatswordAim rotationAnchor;
+
+    @SubscribeEvent
+    public static void onMovementInput(MovementInputUpdateEvent event) {
+        if (!(event.getEntity() instanceof LocalPlayer player))
+            return;
+        if (!isGuarding(player) || player.isPassenger())
+            return;
+        if (!GreatswordTwoHanded.canUse(player))
+            return;
+
+        float compensation = GUARD_MOVEMENT_MULTIPLIER / VANILLA_USE_MOVEMENT_MULTIPLIER;
+
+        event.getInput().forwardImpulse *= compensation;
+        event.getInput().leftImpulse *= compensation;
+    }
 
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
