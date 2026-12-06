@@ -31,4 +31,9 @@ public final class GreatswordImpactEffects {
 
         return surface.add(direction.normalize().scale(0.04));
     }
+
+    public static void spawnBash(ServerPlayer player, AABB targetBox) {
+        Vec3 position = calculateImpactPosition(player, targetBox);
+        player.serverLevel().sendParticles(ParticleTypes.POOF, position.x, position.y, position.z, 5, 0.08, 0.08, 0.08, 0.04);
+    }
 }

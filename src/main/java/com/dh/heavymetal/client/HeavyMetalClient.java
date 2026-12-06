@@ -412,14 +412,24 @@ public final class HeavyMetalClient {
         boolean matchingAttack = switch (payload.attackIndex()) {
             case 1 -> combatPhase == Phase.ATTACK_01;
             case 2 -> combatPhase == Phase.ATTACK_02;
+            case HitFeedbackPayload.GUARD_BASH -> combatPhase == Phase.GUARD_BASH;
             default -> false;
         };
+
         if (!matchingAttack)
             return;
 
-        float strength = 1.0f + Math.min(payload.hitCount() - 1, 3) * 0.36f;
-        float pitch = -300.0f * strength;
-        float roll = payload.attackIndex() == 1 ? 100.0f : -100.0f;
+        if (payload.attackIndex() == HitFeedbackPayload.GUARD_BASH) {
+            float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.18F;
+
+            CAMERA_IMPULSE.trigger(-100.0F * strength, 0.0F);
+            return;
+        }
+
+        float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.36F;
+        float pitch = -300.0F * strength;
+        float roll = payload.attackIndex() == 1 ? 100.0F : -100.0F;
+
         CAMERA_IMPULSE.trigger(pitch, roll * strength);
     }
 

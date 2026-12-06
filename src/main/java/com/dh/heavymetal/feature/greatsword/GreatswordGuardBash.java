@@ -1,6 +1,7 @@
 package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.network.CombatStatePayload;
+import com.dh.heavymetal.network.HitFeedbackPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -27,7 +28,7 @@ public final class GreatswordGuardBash {
     private static final int COOLDOWN_TICKS = 20;
 
     public static final int DURATION_TICKS = 10;
-    public static final int HIT_TICK = 4;
+    public static final int HIT_TICK = 8;
 
     private static final Map<ServerPlayer, BashState> ACTIVE = new HashMap<>();
 
@@ -119,37 +120,55 @@ public final class GreatswordGuardBash {
         AABB box = player.getBoundingBox().inflate(RANGE, 0.5, RANGE);
         List<Mob> targets = player.level().getEntitiesOfClass(Mob.class, box, target -> isValidTarget(player, target, forward));
 
+        int hitCount = 0;
         for (Mob target : targets) {
             Vec3 direction = player.position().subtract(target.position());
-            applyKnockback(target, direction);
+            if (direction.horizontalDistanceSqr() < 0.000001)
+                direction = forward.scale(-1.0);
+
+            if (!applyKnockback(target, direction))
+                continue;
+
+            hitCount++;
+            GreatswordImpactEffects.spawnBash(player, target.getBoundingBox());
         }
 
         GreatswordSounds.GUARD_BASH.play(player);
-        if (!targets.isEmpty())
+        if (hitCount > 0) {
             GreatswordSounds.GUARD_BASH_IMPACT.play(player);
+            PacketDistributor.sendToPlayer(player, new HitFeedbackPayload(HitFeedbackPayload.GUARD_BASH, hitCount));
+        }
     }
 
-    private static void applyKnockback(Mob target, Vec3 direction) {
+    private static boolean applyKnockback(Mob target, Vec3 direction) {
         LivingKnockBackEvent event = CommonHooks.onLivingKnockBack(target, (float) KNOCKBACK, direction.x, direction.z);
         if (event.isCanceled())
-            return;
+            return false;
 
         double strength = event.getStrength();
         if (!Double.isFinite(strength) || strength <= 0.0)
-            return;
+            return false;
 
         double resistance = Math.clamp(target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0, 1.0);
-        strength = Math.clamp(strength * (1.0 - resistance), MIN_KNOCKBACK, strength);
+        strength = Math.min(strength, Math.max(MIN_KNOCKBACK, strength * (1.0 - resistance)));
 
-        Vec3 impulse = new Vec3(-event.getRatioX(), 0.0, -event.getRatioZ()).normalize().scale(strength);
+        double x = event.getRatioX();
+        double z = event.getRatioZ();
+        if (!Double.isFinite(x) || !Double.isFinite(z))
+            return false;
+
+        Vec3 impulse = new Vec3(-x, 0.0, -z).normalize().scale(strength);
         if (impulse.lengthSqr() < 0.000001)
-            return;
+            return false;
 
         Vec3 velocity = target.getDeltaMovement();
+
         target.setDeltaMovement(velocity.x * 0.5 + impulse.x, target.onGround() ? Math.min(0.4, velocity.y * 0.5 + strength) : velocity.y, velocity.z * 0.5 + impulse.z);
 
         target.hasImpulse = true;
         target.hurtMarked = true;
+
+        return true;
     }
 
     public static void clear(ServerPlayer player) {

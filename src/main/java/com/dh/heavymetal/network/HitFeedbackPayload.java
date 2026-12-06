@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 
 public record HitFeedbackPayload(int attackIndex, int hitCount) implements CustomPacketPayload {
     public static final Type<HitFeedbackPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "hit_feedback"));
+    public static final int GUARD_BASH = 3;
 
     public static final StreamCodec<ByteBuf, HitFeedbackPayload> STREAM_CODEC = StreamCodec.of(
             (buffer, payload) -> {
