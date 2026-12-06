@@ -300,7 +300,7 @@ public final class HeavyMetalClient {
         combatPhase = phase;
         combatPhaseTick = player.tickCount;
         if (controller != null)
-            controller.applyCombatPhase(phase, player.tickCount, 0);
+            controller.applyCombatPhase(phase, player.tickCount, 0, isGuarding(player));
     }
 
     private static void syncController(LocalPlayer player) {
@@ -319,7 +319,7 @@ public final class HeavyMetalClient {
             controller = new AnimationController(clips, player.tickCount, GreatswordNotifyHandler::onNotify);
             if (combatPhase != Phase.IDLE) {
                 int elapsed = Math.max(0, player.tickCount - combatPhaseTick);
-                controller.applyCombatPhase(combatPhase, player.tickCount, elapsed);
+                controller.applyCombatPhase(combatPhase, player.tickCount, elapsed, isGuarding(player));
             }
 
             INERTIA.reset();

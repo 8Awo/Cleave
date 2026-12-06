@@ -28,6 +28,9 @@ public final class AnimationController {
     private static final double RECOVERY_TAIL_BLEND_TICKS = 10.0;
     private static final double GUARD_TAIL_BLEND_TICKS = 6.0;
 
+    private static final double GUARD_BASH_ENTER_BLEND_TICKS = 2.0;
+    private static final double GUARD_BASH_EXIT_BLEND_TICKS = 3.0;
+
     private State desiredLocomotion = State.IDLE;
 
     private ViewmodelAnimation.Pose returnPose;
@@ -45,7 +48,8 @@ public final class AnimationController {
         RECOVERY,
         GUARD_ENTER,
         GUARD,
-        GUARD_EXIT
+        GUARD_EXIT,
+        GUARD_BASH
     }
 
     private final ViewmodelAnimation.Clips clips;
@@ -100,6 +104,7 @@ public final class AnimationController {
             case GUARD_ENTER -> clips.guardEnter();
             case GUARD -> clips.guard();
             case GUARD_EXIT -> clips.guardExit();
+            case GUARD_BASH -> clips.guardBash();
             case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
     }
@@ -228,7 +233,7 @@ public final class AnimationController {
         desiredLocomotion = desired;
         updateReturnBlend(nowTick);
 
-        if (state == State.ATTACK || state == State.RECOVERY)
+        if (state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH)
             return;
         if (updateGuard(nowTick, guarding, desired))
             return;
@@ -302,7 +307,7 @@ public final class AnimationController {
         return State.IDLE;
     }
 
-    public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks) {
+    public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
         switch (phase) {
             case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
             case ATTACK_02 -> startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
@@ -312,11 +317,16 @@ public final class AnimationController {
             }
 
             case IDLE -> {
-                if (state == State.ATTACK || state == State.RECOVERY) {
+                if (state == State.GUARD_BASH) {
+                    State next = guarding ? State.GUARD : State.GUARD_EXIT;
+                    transitionTo(next, nowTick, GUARD_BASH_EXIT_BLEND_TICKS);
+                } else if (state == State.ATTACK || state == State.RECOVERY) {
                     attackIndex = 0;
                     transitionTo(desiredLocomotion, nowTick, RECOVERY_EXIT_BLEND_TICKS);
                 }
             }
+
+            case GUARD_BASH -> transitionTo(State.GUARD_BASH, nowTick, GUARD_BASH_ENTER_BLEND_TICKS);
         }
 
         if (phase != Phase.IDLE && elapsedTicks > 0) {

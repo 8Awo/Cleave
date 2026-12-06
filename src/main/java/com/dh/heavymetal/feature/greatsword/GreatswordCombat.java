@@ -14,6 +14,7 @@ public final class GreatswordCombat {
                 && !player.isSpectator()
                 && !player.isSleeping()
                 && !player.isUsingItem()
+                && !GreatswordGuardBash.isActive(player)
                 && GreatswordTwoHanded.canUse(player);
     }
 

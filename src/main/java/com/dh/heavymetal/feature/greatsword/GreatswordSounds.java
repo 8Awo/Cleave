@@ -52,6 +52,16 @@ public final class GreatswordSounds {
             new SoundLayer(SoundEvents.METAL_HIT, 0.25F, 0.75F, 0.04F)
     ));
 
+    public static final SoundCue GUARD_BASH = new SoundCue(List.of(
+            new SoundLayer(SoundEvents.PLAYER_ATTACK_NODAMAGE, 0.75F, 0.65F, 0.04F),
+            new SoundLayer(SoundEvents.ARMOR_EQUIP_IRON.value(), 0.45F, 0.80F, 0.04F)
+    ));
+
+    public static final SoundCue GUARD_BASH_IMPACT = new SoundCue(List.of(
+            new SoundLayer(SoundEvents.IRON_GOLEM_ATTACK, 0.65F, 0.75F, 0.04F),
+            new SoundLayer(SoundEvents.METAL_HIT, 0.25F, 0.65F, 0.04F)
+    ));
+
     public static void playImpact(ServerPlayer player, GreatswordAttack attack) {
         SoundCue cue = attack == GreatswordAttack.FIRST ? FIRST_IMPACT : SECOND_IMPACT;
         cue.play(player);

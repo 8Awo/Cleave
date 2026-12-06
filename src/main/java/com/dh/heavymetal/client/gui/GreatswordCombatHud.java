@@ -61,6 +61,7 @@ public final class GreatswordCombatHud {
             case ATTACK_02 -> progress(elapsed, secondReadyTick);
             case RECOVERY_01 -> elapsed < RECOVERY_CHAIN_TICKS ? 1.0F : progress(elapsed, GreatswordAttack.FIRST.recoveryTicks - RECOVERY_CANCEL_TICKS);
             case RECOVERY_02 -> progress(GreatswordAttack.SECOND.durationTicks + elapsed, secondReadyTick);
+            case GUARD_BASH -> 0.0F;
         };
     }
 

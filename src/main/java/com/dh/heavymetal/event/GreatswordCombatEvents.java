@@ -2,6 +2,7 @@ package com.dh.heavymetal.event;
 
 import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.feature.greatsword.GreatswordCombat;
+import com.dh.heavymetal.feature.greatsword.GreatswordGuardBash;
 import com.dh.heavymetal.feature.greatsword.GreatswordGuardRecoil;
 import com.dh.heavymetal.feature.greatsword.GreatswordSounds;
 import com.dh.heavymetal.network.GuardImpactPayload;
@@ -21,6 +22,7 @@ public final class GreatswordCombatEvents {
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            GreatswordGuardBash.tick(player);
             GreatswordCombat.tick(player);
             GreatswordGuardRecoil.tick(player);
         }

@@ -12,7 +12,8 @@ public record CombatStatePayload(Phase phase) implements CustomPacketPayload {
         ATTACK_01(1),
         ATTACK_02(2),
         RECOVERY_01(3),
-        RECOVERY_02(4);
+        RECOVERY_02(4),
+        GUARD_BASH(5);
 
         private final int id;
 
@@ -27,6 +28,7 @@ public record CombatStatePayload(Phase phase) implements CustomPacketPayload {
                 case 2 -> ATTACK_02;
                 case 3 -> RECOVERY_01;
                 case 4 -> RECOVERY_02;
+                case 5 -> GUARD_BASH;
                 default -> throw new IllegalArgumentException("Invalid combat phase: " + id);
             };
         }
