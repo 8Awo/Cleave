@@ -53,7 +53,6 @@ public final class GreatswordHitbox {
     private static boolean isValidTarget(ServerPlayer player, LivingEntity target, Vec3 forward) {
         if (target == player || target instanceof Player)
             return false;
-
         if (!target.isAlive() || !target.isAttackable() || player.isAlliedTo(target))
             return false;
 

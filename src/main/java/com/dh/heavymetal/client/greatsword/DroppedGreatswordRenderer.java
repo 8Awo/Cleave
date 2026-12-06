@@ -62,9 +62,7 @@ public final class DroppedGreatswordRenderer {
             return Double.POSITIVE_INFINITY;
 
         Vec3 position = entity.getPosition(partialTick);
-
         BlockHitResult hit = entity.level().clip(new ClipContext(position.add(0.0, 0.05, 0.0), position.add(0.0, -1.5, 0.0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));
-
         if (hit.getType() == HitResult.Type.MISS)
             return entity.onGround() ? 0.0 : Double.POSITIVE_INFINITY;
 

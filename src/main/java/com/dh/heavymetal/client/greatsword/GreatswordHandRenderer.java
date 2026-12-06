@@ -59,16 +59,11 @@ public final class GreatswordHandRenderer {
             return;
 
         ViewmodelAnimation.ArmPose arm = pose.rightArm();
-
-        Vector3f pivot = new Vector3f(0.0F, 4.0F / 16.0F, 0.0F)
-                .rotate(arm.rotation())
-                .add(arm.position());
+        Vector3f pivot = new Vector3f(0.0F, 4.0F / 16.0F, 0.0F).rotate(arm.rotation()).add(arm.position());
 
         poseStack.translate(pivot.x, pivot.y, pivot.z);
-
         poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
         poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
-
         poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
     }
 }

@@ -252,7 +252,6 @@ public final class HeavyMetalClient {
         float effectScale = Minecraft.getInstance().options.fovEffectScale().get().floatValue();
 
         float correction = (corrected - event.getFovModifier()) * effectScale;
-
         event.setNewFovModifier(event.getNewFovModifier() + correction);
     }
 
@@ -277,7 +276,6 @@ public final class HeavyMetalClient {
         float end = attack.getSwingEndTick() + 1.0F;
 
         float t = Mth.clamp((elapsed - start) / (end - start), 0.0F, 1.0F);
-
         return t * t * (3.0F - 2.0F * t);
     }
 
