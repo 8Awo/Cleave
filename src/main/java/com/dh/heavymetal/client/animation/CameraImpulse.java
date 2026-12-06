@@ -29,7 +29,10 @@ public final class CameraImpulse {
             return new Offset(0.0F, 0.0F);
         }
 
-        float response = (float) (elapsed * Math.exp(-OMEGA * elapsed));
+        double fade = Math.clamp((DURATION - elapsed) / 0.15, 0.0, 1.0);
+        fade = fade * fade * (3.0 - 2.0 * fade);
+
+        float response = (float) (elapsed * Math.exp(-OMEGA * elapsed) * fade);
         return new Offset(pitchVelocity * response, rollVelocity * response);
     }
 
