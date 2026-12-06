@@ -25,6 +25,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -51,6 +52,40 @@ public final class HeavyMetalClient {
 
     private static GreatswordAim rotationAnchor;
     private static boolean aerialAttackUsed;
+
+    private static final int LIFT_BLEND_TICKS = 2;
+    private static final double MIN_LIFT_VELOCITY = 0.2;
+
+    private static int aerialLiftTick = LIFT_BLEND_TICKS;
+    private static double aerialLiftAmount;
+
+    private static void tickAerialLift(LocalPlayer player) {
+        if (aerialLiftTick >= LIFT_BLEND_TICKS)
+            return;
+
+        if (player == null || player.onGround() || !player.isAlive() || combatPhase != Phase.AERIAL_ATTACK || !GreatswordTwoHanded.canUse(player)) {
+            aerialLiftTick = LIFT_BLEND_TICKS;
+            return;
+        }
+
+        double previous = (double) aerialLiftTick / LIFT_BLEND_TICKS;
+        double current = (double) ++aerialLiftTick / LIFT_BLEND_TICKS;
+        double delta = (smoothstep(current) - smoothstep(previous)) * aerialLiftAmount;
+        Vec3 velocity = player.getDeltaMovement();
+        player.setDeltaMovement(velocity.x, velocity.y + delta, velocity.z);
+    }
+
+    private static double smoothstep(double t) {
+        return t * t * (3.0 - 2.0 * t);
+    }
+
+    private static void startAerialLift(LocalPlayer player) {
+        double current = player.getDeltaMovement().y;
+        double target = Math.max(current * 0.5, MIN_LIFT_VELOCITY);
+
+        aerialLiftAmount = target - current;
+        aerialLiftTick = 0;
+    }
 
     @SubscribeEvent
     public static void onMovementInput(MovementInputUpdateEvent event) {
@@ -249,7 +284,9 @@ public final class HeavyMetalClient {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         LocalPlayer player = Minecraft.getInstance().player;
+        tickAerialLift(player);
         syncController(player);
+
         if (player != null && player.onGround())
             aerialAttackUsed = false;
 
@@ -339,8 +376,11 @@ public final class HeavyMetalClient {
 
         if (phase == Phase.GUARD_BASH)
             guardBashStartTick = player.tickCount;
-        if (phase == Phase.AERIAL_ATTACK)
+        if (phase == Phase.AERIAL_ATTACK) {
             aerialAttackUsed = true;
+            startAerialLift(player);
+        }
+
         if (controller != null)
             controller.applyCombatPhase(phase, player.tickCount, 0, isGuarding(player));
     }
@@ -389,6 +429,8 @@ public final class HeavyMetalClient {
         combatPhaseTick = 0;
         guardBashStartTick = -1;
         aerialAttackUsed = false;
+        aerialLiftTick = LIFT_BLEND_TICKS;
+        aerialLiftAmount = 0.0;
 
         rotationAnchor = null;
         controller = null;

@@ -19,7 +19,7 @@ public final class AerialMotion {
     private static final ResourceLocation MODIFIER_ID = ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "aerial_gravity");
 
     private static final double GRAVITY_MULTIPLIER = 0.2;
-    private static final double MIN_LIFT_VELOCITY = 0.1;
+    private static final double MIN_LIFT_VELOCITY = 0.15;
     private static final float AIR_CONTROL_MULTIPLIER = 0.5F;
 
     private static final int SUSPEND_TICKS = 16;
@@ -82,12 +82,6 @@ public final class AerialMotion {
             return false;
 
         STATES.put(player, new State(player));
-        Vec3 velocity = player.getDeltaMovement();
-        double vertical = Math.max(velocity.y * 0.5, MIN_LIFT_VELOCITY);
-
-        player.setDeltaMovement(velocity.x, vertical, velocity.z);
-        player.hasImpulse = true;
-        player.hurtMarked = true;
         setGravityMultiplier(player, GRAVITY_MULTIPLIER);
 
         return true;
