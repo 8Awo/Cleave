@@ -37,18 +37,6 @@ public final class GreatswordCombatEvents {
     }
 
     @SubscribeEvent
-    public static void onEntityTick(EntityTickEvent.Post event) {
-        if (event.getEntity() instanceof Mob mob && !mob.level().isClientSide)
-            AerialMotion.tick(mob);
-    }
-
-    @SubscribeEvent
-    public static void onEntityLeave(EntityLeaveLevelEvent event) {
-        if (event.getEntity() instanceof Mob mob && !event.getLevel().isClientSide)
-            AerialMotion.clear(mob);
-    }
-
-    @SubscribeEvent
     public static void onVanillaAttack(AttackEntityEvent event) {
         if (event.getEntity().getMainHandItem().is(ModItems.GREATSWORD.get()))
             event.setCanceled(true);

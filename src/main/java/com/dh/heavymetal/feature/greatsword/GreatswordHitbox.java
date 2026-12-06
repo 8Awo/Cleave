@@ -13,7 +13,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
-public final class GreatswordHitbox {
+public final class  GreatswordHitbox {
     public static AABB createBox(ServerPlayer player, GreatswordAttack attack, Vec3 forward) {
         double halfSize = attack.hitboxSize * 0.5;
         Vec3 center = player.getEyePosition().add(forward.scale(halfSize));
@@ -38,26 +38,15 @@ public final class GreatswordHitbox {
         float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
         damage *= attack.damageMultiplier;
 
-        boolean rising = attack == GreatswordAttack.FIRST && player.isCrouching() && AerialMotion.canLaunch(player);
-        boolean launched = false;
-
         int hitCount = 0;
-
         for (LivingEntity target : targets) {
             AABB targetBox = target.getBoundingBox();
-
             if (!GreatswordKnockback.hurt(player, target, attack, damage, aim))
                 continue;
 
             hitCount++;
             GreatswordImpactEffects.spawn(player, targetBox);
-
-            if (rising && target instanceof Mob mob && AerialMotion.launchTarget(mob))
-                launched = true;
         }
-
-        if (launched)
-            AerialMotion.launchPlayer(player);
 
         return hitCount;
     }

@@ -1,6 +1,7 @@
 package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
+import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.network.CombatStatePayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -87,6 +88,7 @@ public final class GreatswordCombatController {
                 && !cancelled
                 && !player.onGround()
                 && player.getMainHandItem() == weapon
+                && GreatswordEnchantments.hasAerialAttack(player)
                 && player.tickCount - startTick < AERIAL_CHAIN_TICKS;
     }
 
@@ -225,7 +227,7 @@ public final class GreatswordCombatController {
     }
 
     private void startReadyAttack(ServerPlayer player) {
-        if (player.onGround()) {
+        if (player.onGround() || !GreatswordEnchantments.hasAerialAttack(player)) {
             startAttack(player, GreatswordAttack.FIRST);
             return;
         }

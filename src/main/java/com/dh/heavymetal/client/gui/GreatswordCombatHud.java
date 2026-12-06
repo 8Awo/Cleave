@@ -4,6 +4,7 @@ import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.client.HeavyMetalClient;
 import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
 import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
+import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
@@ -64,14 +65,19 @@ public final class GreatswordCombatHud {
         float elapsed = HeavyMetalClient.getCombatElapsed(player, partialTick);
         int secondReadyTick = GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS;
 
+        boolean hasAerial = GreatswordEnchantments.hasAerialAttack(player);
+        boolean aerialUnavailable = hasAerial && !player.onGround() && (HeavyMetalClient.hasUsedAerialAttack() || player.fallDistance > 1.5F);
+
         return switch (HeavyMetalClient.getCombatPhase()) {
-            case IDLE -> !player.onGround() && HeavyMetalClient.hasUsedAerialAttack() ? 0.0F : 1.0F;
+            case IDLE -> aerialUnavailable ? 0.0F : 1.0F;
             case AERIAL_ATTACK -> 0.0F;
             case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);
             case ATTACK_02 -> progress(elapsed, secondReadyTick);
             case RECOVERY_01 -> elapsed < RECOVERY_CHAIN_TICKS ? 1.0F : progress(elapsed, GreatswordAttack.FIRST.recoveryTicks - RECOVERY_CANCEL_TICKS);
             case RECOVERY_02 -> {
-                if (!player.onGround() && !HeavyMetalClient.hasUsedAerialAttack() && player.fallDistance <= 1.5F && elapsed < AERIAL_CHAIN_TICKS)
+                if (aerialUnavailable)
+                    yield 0.0F;
+                if (hasAerial && !player.onGround() && elapsed < AERIAL_CHAIN_TICKS)
                     yield 1.0F;
 
                 yield progress(GreatswordAttack.SECOND.durationTicks + elapsed, secondReadyTick);
