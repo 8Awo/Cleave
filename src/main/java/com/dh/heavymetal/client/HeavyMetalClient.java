@@ -5,10 +5,7 @@ import com.dh.heavymetal.client.animation.*;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
-import com.dh.heavymetal.feature.greatsword.GreatswordAim;
-import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
-import com.dh.heavymetal.feature.greatsword.GreatswordMovement;
-import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
+import com.dh.heavymetal.feature.greatsword.*;
 import com.dh.heavymetal.network.AttackRequestPayload;
 import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import com.dh.heavymetal.network.GuardBashRequestPayload;
@@ -45,6 +42,7 @@ public final class HeavyMetalClient {
 
     private static Phase combatPhase = Phase.IDLE;
     private static int combatPhaseTick;
+    private static int guardBashStartTick = -1;
 
     private static GreatswordAim rotationAnchor;
 
@@ -299,8 +297,19 @@ public final class HeavyMetalClient {
         rotationAnchor = null;
         combatPhase = phase;
         combatPhaseTick = player.tickCount;
+
+        if (phase == Phase.GUARD_BASH)
+            guardBashStartTick = player.tickCount;
         if (controller != null)
             controller.applyCombatPhase(phase, player.tickCount, 0, isGuarding(player));
+    }
+
+    public static float getGuardBashProgress(LocalPlayer player, float partialTick) {
+        if (guardBashStartTick < 0)
+            return 1.0F;
+
+        float elapsed = player.tickCount - guardBashStartTick + partialTick;
+        return Mth.clamp(elapsed / GreatswordGuardBash.COOLDOWN_TICKS, 0.0F, 1.0F);
     }
 
     private static void syncController(LocalPlayer player) {
@@ -337,6 +346,7 @@ public final class HeavyMetalClient {
 
         combatPhase = Phase.IDLE;
         combatPhaseTick = 0;
+        guardBashStartTick = -1;
 
         rotationAnchor = null;
         controller = null;

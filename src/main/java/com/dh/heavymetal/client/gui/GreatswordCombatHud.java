@@ -50,11 +50,19 @@ public final class GreatswordCombatHud {
     }
 
     private static float getProgress(LocalPlayer player, float partialTick) {
-        if (!GreatswordTwoHanded.canUse(player) || player.isUsingItem())
+        if (!GreatswordTwoHanded.canUse(player))
             return 0.0F;
+
+        if (player.isUsingItem()) {
+            if (!GreatswordTwoHanded.isGreatsword(player.getUseItem()) || !player.isBlocking())
+                return 0.0F;
+
+            return HeavyMetalClient.getGuardBashProgress(player, partialTick);
+        }
 
         float elapsed = HeavyMetalClient.getCombatElapsed(player, partialTick);
         int secondReadyTick = GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS;
+
         return switch (HeavyMetalClient.getCombatPhase()) {
             case IDLE -> 1.0F;
             case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);

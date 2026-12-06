@@ -25,7 +25,7 @@ public final class GreatswordGuardBash {
 
     private static final double KNOCKBACK = 0.8;
     private static final double MIN_KNOCKBACK = 0.25;
-    private static final int COOLDOWN_TICKS = 40;
+    public static final int COOLDOWN_TICKS = 40;
 
     public static final int DURATION_TICKS = 15;
     public static final int HIT_TICK = 9;
