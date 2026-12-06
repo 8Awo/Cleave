@@ -104,6 +104,7 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
     const parser = {context: {animation: animations[0]}};
     const originalValues = {position: [1, 2, 3]};
     let bakedSamples = 0;
+    const sampleTimes = [];
     const animator = {MolangParser: parser, _last_values: originalValues,
         showDefaultPose() {
             for (const node of nodes) {
@@ -115,10 +116,16 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
         },
         stackAnimations(clips, inLoop, blends, options) {
             bakedSamples++;
+            sampleTimes.push(timeline.time);
             assert.equal(clips.length, 1);
             assert.equal(options.effects, false);
             assert.equal(camera.linked_preview, '');
             const clip = clips[0];
+            // Blockbench 5.2.3 skips animation nodes once Timeline.time exceeds the declared length.
+            if (clip.loop === 'once' && clip.length && timeline.time > clip.length) {
+                scene.updateMatrixWorld(true);
+                return;
+            }
             clip.animators.temp = {uuid: 'temp'};
             parser.context.animation = clip;
             this._last_values.position = [0, 0, 0];
@@ -164,7 +171,7 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
         for (let i = 0; i < 100 && !output.length && !messages.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
         return {output, messages};
     }
-    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes, armGroups, armCubes, weapon, bladeNodes, elements, socketSamples,
+    return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes, armGroups, armCubes, weapon, bladeNodes, elements, socketSamples, sampleTimes,
         get bakedSamples() { return bakedSamples; }};
 }
 
@@ -196,6 +203,28 @@ test('uniform endpoints, center position, and independent camera transforms', as
     assert.equal(h.camera.linked_preview, 'main');
     assert.equal(h.parser.context.animation, h.animations[0]);
     assert.deepEqual(h.animator._last_values.position, [1, 2, 3]);
+});
+
+test('fractional clip duration samples the exact terminal pose in Play Once mode instead of the default pose', async () => {
+    const duration = 25 / 60;
+    const h = harness({duration});
+    h.animations[1].name = 'guard_enter';
+    h.animations[1].loop = 'once';
+    h.animations[1].length = duration;
+    const {output, messages} = await h.run();
+    assert.deepEqual(messages, []);
+    const clip = JSON.parse(output[0].content);
+    assert.equal(clip.duration, duration);
+    assert.equal(clip.frames.length, 26);
+    assert.equal(h.sampleTimes.at(-1), duration);
+    assert.ok(h.sampleTimes.every(time => time >= 0 && time <= duration));
+    const last = clip.frames.at(-1);
+    near(last.position, [Math.sqrt(2) * 9.5 / 16, 0, -15 / 16]);
+    near(last.rotation, [0, 0, -Math.sin(Math.PI / 8), Math.cos(Math.PI / 8)]);
+    near(last.rightArm.position, [-2 / 16, -4 / 16, -1]);
+    assert.equal(last.cameraFovOffset, 5);
+    assert.equal(h.animations[1].loop, 'once');
+    assert.equal(h.timeline.time, 0.4);
 });
 
 test('both arms use their cube centers and independently animated group rotations in camera space', async () => {

@@ -308,7 +308,8 @@
                 const count = Math.ceil(duration * SAMPLE_RATE);
                 const frames = [];
                 for (let i = 0; i <= count; i++) {
-                    Timeline.time = count === 0 ? 0 : duration * i / count;
+                    // Compute progress first so the last sample is exactly duration, never past it.
+                    Timeline.time = count === 0 ? 0 : duration * (i / count);
                     try {
                         Animator.MolangParser.context.animation = animation;
                         Animator.showDefaultPose(true);
@@ -428,7 +429,7 @@
         author: 'HeavyMetal',
         icon: 'movie',
         description: 'Bake weapon, arms, camera, timed events and blade sockets into HeavyMetal viewmodel clips at 60 Hz.',
-        version: '1.5.0',
+        version: '1.5.1',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],

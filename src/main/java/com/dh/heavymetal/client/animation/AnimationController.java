@@ -17,9 +17,9 @@ public final class AnimationController {
     private static final double RECOVERY_ENTER_BLEND_TICKS = 4.0;
     private static final double RECOVERY_EXIT_BLEND_TICKS = 6.0;
 
-    private static final double GUARD_ENTER_BLEND_TICKS = 2.0;
-    private static final double GUARD_IDLE_BLEND_TICKS = 2.0;
-    private static final double GUARD_EXIT_BLEND_TICKS = 2.0;
+    private static final double GUARD_ENTER_BLEND_TICKS = 3.0;
+    private static final double GUARD_IDLE_BLEND_TICKS = 3.0;
+    private static final double GUARD_EXIT_BLEND_TICKS = 3.0;
     private static final double GUARD_LOCOMOTION_BLEND_TICKS = 3.0;
 
     public enum State {
