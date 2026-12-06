@@ -53,11 +53,12 @@ public final class HeavyMetalClient {
     private static GreatswordAim rotationAnchor;
     private static boolean aerialAttackUsed;
 
-    private static final int LIFT_BLEND_TICKS = 1;
-    private static final double MIN_LIFT_VELOCITY = 0.1;
+    private static final int LIFT_BLEND_TICKS = 3;
+    private static final double MIN_LIFT_VELOCITY = 0.05;
+    private static final double MAX_LIFT_VELOCITY = 0.08;
 
     private static int aerialLiftTick = LIFT_BLEND_TICKS;
-    private static double aerialLiftAmount;
+    private static double aerialLiftTarget;
 
     private static void tickAerialLift(LocalPlayer player) {
         if (aerialLiftTick >= LIFT_BLEND_TICKS)
@@ -68,11 +69,12 @@ public final class HeavyMetalClient {
             return;
         }
 
-        double previous = (double) aerialLiftTick / LIFT_BLEND_TICKS;
-        double current = (double) ++aerialLiftTick / LIFT_BLEND_TICKS;
-        double delta = (smoothstep(current) - smoothstep(previous)) * aerialLiftAmount;
         Vec3 velocity = player.getDeltaMovement();
-        player.setDeltaMovement(velocity.x, velocity.y + delta, velocity.z);
+        double alpha = 1.0 / (LIFT_BLEND_TICKS - aerialLiftTick);
+        double vertical = Mth.lerp(alpha, velocity.y, aerialLiftTarget);
+        player.setDeltaMovement(velocity.x, vertical, velocity.z);
+
+        aerialLiftTick++;
     }
 
     private static double smoothstep(double t) {
@@ -80,11 +82,15 @@ public final class HeavyMetalClient {
     }
 
     private static void startAerialLift(LocalPlayer player) {
-        double current = player.getDeltaMovement().y;
-        double target = Math.max(current * 0.5, MIN_LIFT_VELOCITY);
+        if (player.onGround())
+            return;
 
-        aerialLiftAmount = target - current;
+        Vec3 velocity = player.getDeltaMovement();
+        aerialLiftTarget = Math.clamp(velocity.y * 0.5, MIN_LIFT_VELOCITY, MAX_LIFT_VELOCITY);
         aerialLiftTick = 0;
+
+        if (velocity.y < 0.025)
+            player.setDeltaMovement(velocity.x, 0.025, velocity.z);
     }
 
     @SubscribeEvent
@@ -430,7 +436,7 @@ public final class HeavyMetalClient {
         guardBashStartTick = -1;
         aerialAttackUsed = false;
         aerialLiftTick = LIFT_BLEND_TICKS;
-        aerialLiftAmount = 0.0;
+        aerialLiftTarget = 0.0;
 
         rotationAnchor = null;
         controller = null;
