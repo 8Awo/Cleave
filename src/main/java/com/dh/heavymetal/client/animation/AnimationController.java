@@ -9,6 +9,9 @@ public final class AnimationController {
     private static final float WALK_SPEED = 4.3F;
     private static final float SPRINT_SPEED = 5.6F;
 
+    private static final float CROUCH_WALK_SPEED = 1.3F;
+    private static final double CROUCH_BLEND_TICKS = 8.0;
+
     private static final double ATTACK_BLEND_TICKS = 8.0;
     private static final double LOCOMOTION_BLEND_TICKS = 6.0;
     private static final double SPRINT_BLEND_TICKS = 12.0;
@@ -27,6 +30,8 @@ public final class AnimationController {
         IDLE,
         WALK,
         SPRINT,
+        CROUCH_IDLE,
+        CROUCH_WALK,
         AIRBORNE,
         ATTACK,
         RECOVERY,
@@ -81,6 +86,8 @@ public final class AnimationController {
             case IDLE -> clips.idle();
             case WALK -> clips.walk();
             case SPRINT -> clips.sprint();
+            case CROUCH_IDLE -> clips.crouchIdle();
+            case CROUCH_WALK -> clips.crouchWalk();
             case AIRBORNE -> clips.airborne();
             case GUARD_ENTER -> clips.guardEnter();
             case GUARD -> clips.guard();
@@ -94,11 +101,18 @@ public final class AnimationController {
     }
 
     private static boolean isLocomotion(State state) {
-        return state == State.IDLE || state == State.WALK || state == State.SPRINT || state == State.AIRBORNE;
+        return switch (state) {
+            case IDLE, WALK, SPRINT, CROUCH_IDLE, CROUCH_WALK, AIRBORNE -> true;
+            default -> false;
+        };
     }
 
     private static boolean isGait(State state) {
-        return state == State.WALK || state == State.SPRINT;
+        return state == State.WALK || state == State.SPRINT || state == State.CROUCH_WALK;
+    }
+
+    private static boolean isCrouch(State state) {
+        return state == State.CROUCH_IDLE || state == State.CROUCH_WALK;
     }
 
     private void transitionTo(State next, double nowTick, double durationTicks) {
@@ -156,13 +170,13 @@ public final class AnimationController {
         return ViewmodelAnimation.Pose.blend(blendFrom, target, alpha);
     }
 
-    public void tick(double nowTick, float speed, boolean sprinting, boolean grounded, boolean guarding) {
+    public void tick(double nowTick, float speed, boolean sprinting, boolean grounded, boolean guarding, boolean crouching) {
         active.updateNotifies(nowTick, notifyHandler);
 
         if (grounded) {
-            moving = moving ? speed > 0.12f : speed > 0.25f;
+            moving = moving ? speed > 0.12F : speed > 0.25F;
 
-            lastGroundedLocomotion = getLocomotionState(sprinting);
+            lastGroundedLocomotion = getLocomotionState(sprinting, crouching);
             lastGroundedSpeed = speed;
         }
 
@@ -182,6 +196,8 @@ public final class AnimationController {
                 blendTicks = 5.0;
             else if (state == State.AIRBORNE)
                 blendTicks = 6.0;
+            else if (isCrouch(state) != isCrouch(desired))
+                blendTicks = CROUCH_BLEND_TICKS;
             else if (isGait(state) && isGait(desired))
                 blendTicks = SPRINT_BLEND_TICKS;
             else
@@ -192,9 +208,10 @@ public final class AnimationController {
 
         float locomotionSpeed = grounded ? speed : lastGroundedSpeed;
         float targetRate = switch (state) {
-            case WALK -> Math.clamp(locomotionSpeed / WALK_SPEED, 0.35f, 2.0f);
-            case SPRINT -> Math.clamp(locomotionSpeed / SPRINT_SPEED, 0.35f, 2.0f);
-            default -> 1.0f;
+            case WALK -> Math.clamp(locomotionSpeed / WALK_SPEED, 0.35F, 2.0F);
+            case SPRINT -> Math.clamp(locomotionSpeed / SPRINT_SPEED, 0.35F, 2.0F);
+            case CROUCH_WALK -> Math.clamp(locomotionSpeed / CROUCH_WALK_SPEED, 0.35F, 2.0F);
+            default -> 1.0F;
         };
 
         float rate = Mth.lerp(0.35F, active.playbackRate(), targetRate);
@@ -227,7 +244,9 @@ public final class AnimationController {
         return false;
     }
 
-    private State getLocomotionState(boolean sprinting) {
+    private State getLocomotionState(boolean sprinting, boolean crouching) {
+        if (crouching)
+            return moving ? State.CROUCH_WALK : State.CROUCH_IDLE;
         if (!moving)
             return State.IDLE;
         if (sprinting && clips.sprint() != null)

@@ -82,8 +82,7 @@ public final class HeavyMetalClient {
             return;
 
         LocalPlayer player = minecraft.player;
-        if (player == null || !player.isAlive() || player.isSpectator() || player.isSleeping()
-                || player.isUsingItem() || !GreatswordTwoHanded.canUse(player))
+        if (player == null || !player.isAlive() || player.isSpectator() || player.isSleeping() || player.isUsingItem() || !GreatswordTwoHanded.canUse(player))
             return;
 
         PacketDistributor.sendToServer(AttackRequestPayload.INSTANCE);
@@ -212,12 +211,12 @@ public final class HeavyMetalClient {
 
         if (controller == null)
             return;
-        controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround(), isGuarding(player));
+        controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround(), isGuarding(player), player.isCrouching());
 
         AnimationController.State state = controller.getState();
 
         boolean enabled = switch (state) {
-            case IDLE, WALK, SPRINT, AIRBORNE -> true;
+            case IDLE, WALK, SPRINT, CROUCH_IDLE, CROUCH_WALK, AIRBORNE -> true;
             default -> false;
         };
         INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled);
