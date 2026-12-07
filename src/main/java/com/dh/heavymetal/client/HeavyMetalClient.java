@@ -204,7 +204,7 @@ public final class HeavyMetalClient {
         GuardImpact.Offset guard = GUARD_IMPACT.sample();
         CameraImpulse.Offset combined = new CameraImpulse.Offset(camera.pitch() + guard.pitch() * 0.25F, camera.roll() + guard.roll() * 0.2F);
 
-        GreatswordCameraAnimator.applyRotation(event, pose, combined);
+        GreatswordCameraAnimator.applyRotation(event, pose, combined, combatPhase == Phase.PLUNGE);
     }
 
     @SubscribeEvent

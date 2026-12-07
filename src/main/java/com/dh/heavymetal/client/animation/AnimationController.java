@@ -3,6 +3,7 @@ package com.dh.heavymetal.client.animation;
 import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import net.minecraft.util.Mth;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.function.Consumer;
 
@@ -34,6 +35,10 @@ public final class AnimationController {
 
     private static final float PLUNGE_MAX_PITCH = 18.0F;
     private static final double PLUNGE_CAMERA_BLEND_TICKS = 12.0;
+
+    private static final float PLUNGE_SWAY_AMPLITUDE = 2.5F;
+    private static final double PLUNGE_SWAY_FREQUENCY = 3.0;
+    private static final double PLUNGE_SWAY_BLEND_TICKS = 4.0;
 
     private double plungeStartTick;
 
@@ -115,6 +120,25 @@ public final class AnimationController {
             case PLUNGE -> clips.plungeEnter();
             case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
+    }
+
+    private static float sampleSway(double time, double frequency, double phase) {
+        double angle = time * Math.PI * 2.0 * frequency;
+        return (float) (Math.sin(angle + phase) * 0.7 + Math.sin(angle * 0.57 + phase) * 0.3);
+    }
+
+    private static Vector3f rotateAroundPivot(Vector3f position, Vector3f pivot, Quaternionf rotation) {
+        return new Vector3f(position).sub(pivot).rotate(rotation).add(pivot);
+    }
+
+    private static ViewmodelAnimation.ArmPose rotateArm(ViewmodelAnimation.ArmPose arm, Vector3f pivot, Quaternionf rotation) {
+        if (arm == null)
+            return null;
+
+        return new ViewmodelAnimation.ArmPose(
+                rotateAroundPivot(arm.position(), pivot, rotation),
+                new Quaternionf(rotation).mul(arm.rotation()).normalize()
+        );
     }
 
     private static boolean isLooping(State state) {
@@ -323,20 +347,33 @@ public final class AnimationController {
     private ViewmodelAnimation.Pose applyPlungePose(ViewmodelAnimation.Pose pose, double nowTick) {
         double enterTicks = clips.plungeEnter().duration() * 20.0;
         double elapsed = nowTick - plungeStartTick - enterTicks;
-
         if (elapsed <= 0.0)
             return pose;
 
-        float alpha = (float) Math.clamp(elapsed / PLUNGE_CAMERA_BLEND_TICKS, 0.0, 1.0);
-        float pitch = PLUNGE_MAX_PITCH * smoothstep(alpha);
+        float cameraAlpha = (float) Math.clamp(elapsed / PLUNGE_CAMERA_BLEND_TICKS, 0.0, 1.0);
+        float cameraPitch = PLUNGE_MAX_PITCH * smoothstep(cameraAlpha);
+        Quaternionf cameraRotation = new Quaternionf(pose.cameraRotation()).rotateX(-cameraPitch * Mth.DEG_TO_RAD).normalize();
 
-        Quaternionf cameraRotation = new Quaternionf(pose.cameraRotation())
-                .rotateX(-pitch * Mth.DEG_TO_RAD)
-                .normalize();
+        double time = elapsed / 20.0;
+        float swayAlpha = (float) Math.clamp(elapsed / PLUNGE_SWAY_BLEND_TICKS, 0.0, 1.0);
+        float amplitude = PLUNGE_SWAY_AMPLITUDE * smoothstep(swayAlpha);
 
-        return new ViewmodelAnimation.Pose(pose.position(), pose.rotation(),
-                pose.cameraPosition(), cameraRotation, pose.cameraFovOffset(),
-                pose.rightArm(), pose.leftArm());
+        float pitch = sampleSway(time, PLUNGE_SWAY_FREQUENCY, 0.0) * amplitude;
+        float yaw = sampleSway(time, PLUNGE_SWAY_FREQUENCY * 0.8, 1.5) * amplitude * 0.4F;
+        float roll = sampleSway(time, PLUNGE_SWAY_FREQUENCY * 1.2, 2.8) * amplitude * 0.65F;
+
+        Quaternionf swayRotation = new Quaternionf().rotationYXZ(yaw * Mth.DEG_TO_RAD, pitch * Mth.DEG_TO_RAD, roll * Mth.DEG_TO_RAD);
+        Vector3f pivot = pose.rightArm() != null ? new Vector3f(0.0F, 4.0F / 16.0F, 0.0F).rotate(pose.rightArm().rotation()).add(pose.rightArm().position()) : new Vector3f(pose.position());
+
+        return new ViewmodelAnimation.Pose(
+                rotateAroundPivot(pose.position(), pivot, swayRotation),
+                new Quaternionf(swayRotation).mul(pose.rotation()).normalize(),
+                pose.cameraPosition(),
+                cameraRotation,
+                pose.cameraFovOffset(),
+                rotateArm(pose.rightArm(), pivot, swayRotation),
+                rotateArm(pose.leftArm(), pivot, swayRotation)
+        );
     }
 
     public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
