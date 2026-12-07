@@ -60,10 +60,6 @@ public final class PlungeMotion {
         Target(Mob mob) {
             this.mob = mob;
         }
-
-        boolean hasLanded() {
-            return landed;
-        }
     }
 
     private PlungeMotion(ServerPlayer player) {
@@ -93,25 +89,19 @@ public final class PlungeMotion {
                 continue;
             }
 
-            if (target.hasLanded())
+            if (target.landed)
                 continue;
 
-            if (mob.onGround()) {
-                if (!player.onGround())
-                    applyMotion(player, mob);
-
-                target.landed = true;
-                continue;
-            }
-
-            double dy = Math.abs(mob.getY() - player.getY());
-            if (dy > MAX_VERTICAL_DISTANCE) {
+            boolean landed = mob.onGround();
+            if (!landed && Math.abs(mob.getY() - player.getY()) > MAX_VERTICAL_DISTANCE) {
                 releaseTarget(iterator, target);
                 continue;
             }
 
             if (!player.onGround())
                 applyMotion(player, mob);
+
+            target.landed = landed;
         }
     }
 
@@ -164,7 +154,7 @@ public final class PlungeMotion {
     }
 
     private void captureNewTargets(ServerPlayer player) {
-        OrientedBoundingBox box = createHitbox(player);
+        OrientedBoundingBox box = createHitbox(player, HITBOX_WIDTH, HITBOX_LENGTH, HITBOX_UP, HITBOX_DOWN);
         AABB broadPhase = box.enclosingAABB();
 
         List<Mob> mobs = player.level().getEntitiesOfClass(Mob.class, broadPhase,
@@ -185,18 +175,14 @@ public final class PlungeMotion {
         }
     }
 
-    private static OrientedBoundingBox createHitbox(ServerPlayer player) {
+    private static OrientedBoundingBox createHitbox(ServerPlayer player, double width, double length, double up, double down) {
         Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
-        Vec3 center = player.position().add(forward.scale(HITBOX_LENGTH * 0.5)).add(0.0, (HITBOX_UP - HITBOX_DOWN) * 0.5, 0.0);
-        return OrientedBoundingBox.fromYaw(center, player.getYRot(), HITBOX_WIDTH, HITBOX_UP + HITBOX_DOWN, HITBOX_LENGTH);
+        Vec3 center = player.position().add(forward.scale(length * 0.5)).add(0.0, (up - down) * 0.5, 0.0);
+        return OrientedBoundingBox.fromYaw(center, player.getYRot(), width, up + down, length);
     }
 
     private static boolean isValidTarget(ServerPlayer player, Mob mob) {
-        return mob.isAlive()
-                && !mob.isRemoved()
-                && mob.level() == player.level()
-                && mob.isAttackable()
-                && !player.isAlliedTo(mob)
+        return isValidImpactTarget(player, mob)
                 && !mob.isPassenger()
                 && !mob.onClimbable()
                 && mob.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < MAX_KNOCKBACK_RESISTANCE;
@@ -236,7 +222,7 @@ public final class PlungeMotion {
         for (Target target : targets)
             result.add(target.mob);
 
-        OrientedBoundingBox box = createImpactHitbox(player);
+        OrientedBoundingBox box = createHitbox(player, IMPACT_WIDTH, IMPACT_LENGTH, IMPACT_UP, IMPACT_DOWN);
         List<Mob> nearby = player.level().getEntitiesOfClass(Mob.class, box.enclosingAABB(), mob -> isValidImpactTarget(player, mob) && box.intersects(mob.getBoundingBox()));
         for (Mob mob : nearby) {
             PlungeMotion owner = OWNERS.get(mob);
@@ -245,12 +231,6 @@ public final class PlungeMotion {
         }
 
         return result;
-    }
-
-    private static OrientedBoundingBox createImpactHitbox(ServerPlayer player) {
-        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
-        Vec3 center = player.position().add(forward.scale(IMPACT_LENGTH * 0.5)).add(0.0, (IMPACT_UP - IMPACT_DOWN) * 0.5, 0.0);
-        return OrientedBoundingBox.fromYaw(center, player.getYRot(), IMPACT_WIDTH, IMPACT_UP + IMPACT_DOWN, IMPACT_LENGTH);
     }
 
     private static boolean isValidImpactTarget(ServerPlayer player, Mob mob) {

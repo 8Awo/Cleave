@@ -118,13 +118,6 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
             return new ArmPose(position, rotation);
         }
 
-        public BladeRig.Segment sampleBlade(float time) {
-            if (blade == null)
-                return null;
-
-            return blade.sample(sample(time));
-        }
-
         public BladeRig.Segment sampleReferenceBlade(float time) {
             if (blade == null)
                 return null;
@@ -142,11 +135,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
     }
 
     public record Notify(String type, float time) {}
-    public record NotifyState(String type, float start, float end) {
-        public boolean isActive(float time) {
-            return time >= start && time < end;
-        }
-    }
+    public record NotifyState(String type, float start, float end) {}
 
     @Override
     protected Clips prepare(ResourceManager manager, ProfilerFiller profiler) {

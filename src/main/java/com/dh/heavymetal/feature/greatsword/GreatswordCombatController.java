@@ -52,8 +52,7 @@ public final class GreatswordCombatController {
 
     private int lastProcessedTick = Integer.MIN_VALUE;
 
-    private boolean plungeLandingHit;
-    private Vec3 plungeLandingPosition;
+    private Vec3 plungeHitPosition;
 
     private ItemStack weapon;
 
@@ -250,8 +249,7 @@ public final class GreatswordCombatController {
         hitExecuted = false;
         cancelled = false;
         swingSoundPlayed = false;
-        plungeLandingHit = false;
-        plungeLandingPosition = null;
+        plungeHitPosition = null;
 
         sendPhase(player, CombatStatePayload.Phase.IDLE);
     }
@@ -264,8 +262,7 @@ public final class GreatswordCombatController {
         startTick = player.tickCount;
         attackQueued = false;
         rotationAnchor = null;
-        plungeLandingHit = false;
-        plungeLandingPosition = null;
+        plungeHitPosition = null;
 
         sendPhase(player, CombatStatePayload.Phase.PLUNGE);
 
@@ -287,7 +284,7 @@ public final class GreatswordCombatController {
             return;
         }
 
-        if (!isValidPlungeEnvironment(player)) {
+        if (!AerialMotion.isValidEnvironment(player)) {
             finishRecovery(player);
             return;
         }
@@ -328,15 +325,13 @@ public final class GreatswordCombatController {
     private void resolvePlungeLanding(ServerPlayer player) {
         if (state != State.PLUNGE || plungeMotion == null)
             return;
-        if (!canContinuePlunge(player) || !isValidPlungeEnvironment(player))
+        if (!canContinuePlunge(player) || !AerialMotion.isValidEnvironment(player))
             return;
 
         state = State.PLUNGE_RECOVERY;
         startTick = player.tickCount;
 
-        int hitCount = plungeMotion.beginImpact(player);
-        plungeLandingHit = hitCount > 0;
-        plungeLandingPosition = player.position();
+        plungeHitPosition = plungeMotion.beginImpact(player) > 0 ? player.position() : null;
 
         GreatswordSounds.playPlungeImpact(player, plungeMotion.getFallDistance());
         GreatswordImpactEffects.spawnPlungeImpact(player);
@@ -349,15 +344,14 @@ public final class GreatswordCombatController {
         if (state == State.PLUNGE)
             resolvePlungeLanding(player);
 
-        if (state != State.PLUNGE_RECOVERY || !plungeLandingHit || plungeLandingPosition == null)
+        if (state != State.PLUNGE_RECOVERY || plungeHitPosition == null)
             return false;
 
         int elapsed = player.tickCount - startTick;
-        if (elapsed > 1 || player.position().distanceToSqr(plungeLandingPosition) > 0.25)
+        if (elapsed > 1 || player.position().distanceToSqr(plungeHitPosition) > 0.25)
             return false;
 
-        plungeLandingHit = false;
-        plungeLandingPosition = null;
+        plungeHitPosition = null;
 
         return true;
     }
@@ -374,16 +368,6 @@ public final class GreatswordCombatController {
         return GreatswordCombat.canAttack(player)
                 && player.getMainHandItem() == weapon
                 && GreatswordEnchantments.hasPlungeAttack(player);
-    }
-
-    private static boolean isValidPlungeEnvironment(ServerPlayer player) {
-        return !player.isInWater()
-                && !player.isInLava()
-                && !player.isPassenger()
-                && !player.isFallFlying()
-                && !player.onClimbable()
-                && !player.getAbilities().flying
-                && !player.isNoGravity();
     }
 
     private void updateRotationAnchor(ServerPlayer player, int elapsed) {

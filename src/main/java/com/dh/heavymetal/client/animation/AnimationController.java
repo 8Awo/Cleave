@@ -219,8 +219,8 @@ public final class AnimationController {
         return clips;
     }
 
-    public State getState() {
-        return state;
+    public boolean isLocomotion() {
+        return isLocomotion(state);
     }
 
     public WeaponTrail weaponTrail() {

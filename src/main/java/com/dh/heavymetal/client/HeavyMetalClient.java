@@ -83,15 +83,7 @@ public final class HeavyMetalClient {
             return;
         controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround(), isGuarding(player), player.isCrouching());
 
-        AnimationController.State state = controller.getState();
-
-        boolean enabled = switch (state) {
-            case IDLE, WALK, SPRINT, CROUCH_IDLE, CROUCH_WALK, AIRBORNE -> true;
-            default -> false;
-        };
-
-        boolean crouchGuarding = player.isCrouching() && isGuarding(player);
-        INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled, crouchGuarding);
+        updateInertia(player);
     }
 
     private static void syncController(LocalPlayer player) {
@@ -266,25 +258,15 @@ public final class HeavyMetalClient {
         if (!matchingAttack)
             return;
 
-        if (payload.attackIndex() == HitFeedbackPayload.AERIAL) {
-            float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.18F;
-
-            CAMERA_IMPULSE.trigger(-160.0F * strength, 60.0F * strength);
-            return;
+        int extraHits = Math.min(payload.hitCount() - 1, 3);
+        float normalStrength = 1.0F + extraHits * 0.36F;
+        float specialStrength = 1.0F + extraHits * 0.18F;
+        switch (payload.attackIndex()) {
+            case 1 -> CAMERA_IMPULSE.trigger(-300.0F * normalStrength, 100.0F * normalStrength);
+            case 2 -> CAMERA_IMPULSE.trigger(-300.0F * normalStrength, -100.0F * normalStrength);
+            case HitFeedbackPayload.AERIAL -> CAMERA_IMPULSE.trigger(-160.0F * specialStrength, 60.0F * specialStrength);
+            case HitFeedbackPayload.GUARD_BASH -> CAMERA_IMPULSE.trigger(-100.0F * specialStrength, 0.0F);
         }
-
-        if (payload.attackIndex() == HitFeedbackPayload.GUARD_BASH) {
-            float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.18F;
-
-            CAMERA_IMPULSE.trigger(-100.0F * strength, 0.0F);
-            return;
-        }
-
-        float strength = 1.0F + Math.min(payload.hitCount() - 1, 3) * 0.36F;
-        float pitch = -300.0F * strength;
-        float roll = payload.attackIndex() == 1 ? 100.0F : -100.0F;
-
-        CAMERA_IMPULSE.trigger(pitch, roll * strength);
     }
 
     public static void onGuardImpact(GuardImpactPayload payload) {
@@ -516,8 +498,11 @@ public final class HeavyMetalClient {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
 
+        return minecraft.getCameraEntity() == player && hasActiveController(player);
+    }
+
+    private static boolean hasActiveController(LocalPlayer player) {
         return canRender(player)
-                && minecraft.getCameraEntity() == player
                 && controller != null
                 && controllerPlayer == player
                 && controller.clips() == ViewmodelAnimation.INSTANCE.getClips();
@@ -536,16 +521,14 @@ public final class HeavyMetalClient {
     public static ViewmodelAnimation.Pose getCameraPose(Camera camera, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
-        if (!canRender(player) || camera.getEntity() != player)
+        if (camera.getEntity() != player)
             return null;
 
         return getPose(player, partialTick);
     }
 
     private static ViewmodelAnimation.Pose getPose(LocalPlayer player, float partialTick) {
-        if (!canRender(player) || controller == null || controllerPlayer != player)
-            return null;
-        if (controller.clips() != ViewmodelAnimation.INSTANCE.getClips())
+        if (!hasActiveController(player))
             return null;
 
         return controller.sample(player.tickCount + (double) partialTick);
@@ -561,30 +544,21 @@ public final class HeavyMetalClient {
         return (float) (distance * 20.0);
     }
 
-    private static float getLateralSpeed(LocalPlayer player) {
+    private static void updateInertia(LocalPlayer player) {
         double dx = player.getX() - player.xo;
         double dz = player.getZ() - player.zo;
-        if (dx * dx + dz * dz > 1.0)
-            return 0.0F;
+        float lateralSpeed = 0.0F;
+        float forwardSpeed = 0.0F;
 
-        float yaw = player.getYRot() * Mth.DEG_TO_RAD;
-        double rightX = -Mth.cos(yaw);
-        double rightZ = -Mth.sin(yaw);
+        if (dx * dx + dz * dz <= 1.0) {
+            float yaw = player.getYRot() * Mth.DEG_TO_RAD;
+            double sin = Mth.sin(yaw);
+            double cos = Mth.cos(yaw);
+            lateralSpeed = (float) ((dx * -cos + dz * -sin) * 20.0);
+            forwardSpeed = (float) ((dx * -sin + dz * cos) * 20.0);
+        }
 
-        return (float) ((dx * rightX + dz * rightZ) * 20.0);
-    }
-
-    private static float getForwardSpeed(LocalPlayer player) {
-        double dx = player.getX() - player.xo;
-        double dz = player.getZ() - player.zo;
-        if (dx * dx + dz * dz > 1.0)
-            return 0.0f;
-
-        float yaw = player.getYRot() * Mth.DEG_TO_RAD;
-        double forwardX = -Mth.sin(yaw);
-        double forwardZ = Mth.cos(yaw);
-
-        return (float) ((dx * forwardX + dz * forwardZ) * 20.0);
+        INERTIA.tick(lateralSpeed, forwardSpeed, getVerticalSpeed(player), player.onGround(), controller.isLocomotion(), player.isCrouching() && isGuarding(player));
     }
 
     private static float getVerticalSpeed(LocalPlayer player) {

@@ -33,9 +33,4 @@ public final class WeaponTrail {
     public Track previous() {
         return previous;
     }
-
-    public void clear() {
-        current = null;
-        previous = null;
-    }
 }

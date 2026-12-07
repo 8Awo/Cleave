@@ -2,6 +2,7 @@ package com.dh.heavymetal.feature.greatsword.aerial;
 
 import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
+import com.dh.heavymetal.feature.greatsword.GreatswordMovement;
 import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
 import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import net.minecraft.resources.ResourceLocation;
@@ -72,20 +73,14 @@ public final class AerialMotion {
             return;
         }
 
-        if (state.plungePreparing) {
-            if (!isValid(player) || player.getMainHandItem() != state.weapon)
-                stop(player, state);
-
+        if (!state.active && !state.plungePreparing)
             return;
-        }
-
-        if (!state.active)
-            return;
-
         if (!isValid(player) || player.getMainHandItem() != state.weapon) {
             stop(player, state);
             return;
         }
+        if (state.plungePreparing)
+            return;
 
         int elapsed = player.tickCount - state.startTick;
         if (elapsed < SUSPEND_TICKS)
@@ -106,11 +101,7 @@ public final class AerialMotion {
         State state = STATES.get(player);
         if (state == null || state.plungeUsed)
             return false;
-        if (!isValid(player) || player.onGround())
-            return false;
-        if (player.getMainHandItem() != state.weapon)
-            return false;
-        if (!GreatswordEnchantments.hasPlungeAttack(player))
+        if (!canPlunge(player, state))
             return false;
 
         state.plungeUsed = true;
@@ -119,10 +110,7 @@ public final class AerialMotion {
 
         setGravityMultiplier(player, 0.0);
 
-        Vec3 velocity = player.getDeltaMovement();
-        player.setDeltaMovement(velocity.x * 0.2, 0.0, velocity.z * 0.2);
-        player.hasImpulse = true;
-        player.hurtMarked = true;
+        setPlungeVelocity(player, 0.0);
 
         return true;
     }
@@ -131,19 +119,12 @@ public final class AerialMotion {
         State state = STATES.get(player);
         if (state == null || !state.plungePreparing)
             return false;
-        if (!isValid(player) || player.onGround())
-            return false;
-        if (player.getMainHandItem() != state.weapon)
-            return false;
-        if (!GreatswordEnchantments.hasPlungeAttack(player))
+        if (!canPlunge(player, state))
             return false;
 
         stop(player, state);
 
-        Vec3 velocity = player.getDeltaMovement();
-        player.setDeltaMovement(velocity.x * 0.2, PLUNGE_VELOCITY, velocity.z * 0.2);
-        player.hasImpulse = true;
-        player.hurtMarked = true;
+        setPlungeVelocity(player, PLUNGE_VELOCITY);
 
         return true;
     }
@@ -184,17 +165,35 @@ public final class AerialMotion {
         return Mth.lerp((float) alpha, AIR_CONTROL_MULTIPLIER, 1.0F);
     }
 
-    private static boolean isValid(ServerPlayer player) {
-        return player.isAlive()
-                && !player.isSpectator()
-                && !player.isSleeping()
-                && !player.isPassenger()
+    public static boolean isValidEnvironment(ServerPlayer player) {
+        return !player.isPassenger()
                 && !player.isFallFlying()
                 && !player.getAbilities().flying
                 && !player.isInWater()
                 && !player.isInLava()
                 && !player.onClimbable()
-                && !player.isNoGravity()
+                && !player.isNoGravity();
+    }
+
+    private static boolean canPlunge(ServerPlayer player, State state) {
+        return isValid(player)
+                && !player.onGround()
+                && player.getMainHandItem() == state.weapon
+                && GreatswordEnchantments.hasPlungeAttack(player);
+    }
+
+    private static void setPlungeVelocity(ServerPlayer player, double verticalSpeed) {
+        Vec3 velocity = player.getDeltaMovement();
+        player.setDeltaMovement(velocity.x * 0.2, verticalSpeed, velocity.z * 0.2);
+        player.hasImpulse = true;
+        player.hurtMarked = true;
+    }
+
+    private static boolean isValid(ServerPlayer player) {
+        return player.isAlive()
+                && !player.isSpectator()
+                && !player.isSleeping()
+                && isValidEnvironment(player)
                 && !player.isUsingItem()
                 && GreatswordTwoHanded.canUse(player)
                 && GreatswordEnchantments.hasAerialAttack(player);
@@ -208,22 +207,6 @@ public final class AerialMotion {
     }
 
     private static void setGravityMultiplier(LivingEntity entity, double multiplier) {
-        AttributeInstance attribute = entity.getAttribute(Attributes.GRAVITY);
-        if (attribute == null)
-            return;
-
-        AttributeModifier existing = attribute.getModifier(MODIFIER_ID);
-        if (multiplier >= 1.0) {
-            if (existing != null)
-                attribute.removeModifier(MODIFIER_ID);
-
-            return;
-        }
-
-        double amount = multiplier - 1.0;
-        if (existing != null && existing.amount() == amount)
-            return;
-
-        attribute.addOrUpdateTransientModifier(new AttributeModifier(MODIFIER_ID, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        GreatswordMovement.applyMultiplier(entity.getAttribute(Attributes.GRAVITY), MODIFIER_ID, multiplier);
     }
 }

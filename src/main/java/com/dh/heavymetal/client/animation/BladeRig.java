@@ -3,11 +3,7 @@ package com.dh.heavymetal.client.animation;
 import org.joml.Vector3f;
 
 public record BladeRig(float[] base, float[] tip) {
-    public record Segment(Vector3f base, Vector3f tip) {
-        public float length() {
-            return base.distance(tip);
-        }
-    }
+    public record Segment(Vector3f base, Vector3f tip) {}
 
     public Segment sample(ViewmodelAnimation.Pose pose) {
         return new Segment(transform(base, pose), transform(tip, pose));
