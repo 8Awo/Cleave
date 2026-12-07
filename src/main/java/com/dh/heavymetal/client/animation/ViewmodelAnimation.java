@@ -57,7 +57,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
     public record ArmPose(Vector3f position, Quaternionf rotation) {}
     public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint, Clip airborne, Clip attack2, Clip recovery1, Clip recovery2,
                         Clip guard, Clip guardEnter, Clip guardExit, Clip crouchIdle, Clip crouchWalk, Clip guardBash, Clip aerialAttack, Clip aerialAttackCombo,
-                        Clip plungeEnter, Clip plungeRecovery) {
+                        Clip plungeEnter, Clip plungeImpact, Clip plungeRecovery) {
         public Clip attack(int index) {
             return switch (index) {
                 case 1 -> attack;
@@ -201,6 +201,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
                     loadAction(manager, "aerial_attack"),
                     loadAction(manager, "aerial_attack_combo"),
                     loadAction(manager, "plunge_enter"),
+                    loadAction(manager, "plunge_impact"),
                     loadAction(manager, "plunge_recovery")
             );
         } catch (Exception e) {

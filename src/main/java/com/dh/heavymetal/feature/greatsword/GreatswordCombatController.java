@@ -26,7 +26,7 @@ public final class GreatswordCombatController {
     public static final int PLUNGE_CHAIN_TICK = 20;
 
     private static final int PLUNGE_WINDUP_TICKS = 11;
-    public static final int PLUNGE_RECOVERY_TICKS = 24;
+    public static final int PLUNGE_RECOVERY_TICKS = 29;
     private static final int PLUNGE_TIMEOUT_TICKS = 100;
 
     private enum State {
@@ -175,6 +175,7 @@ public final class GreatswordCombatController {
 
             GreatswordImpactEffects.spawnPlungeImpact(player);
 
+            sendPhase(player, CombatStatePayload.Phase.PLUNGE_RECOVERY);
             return;
         }
 

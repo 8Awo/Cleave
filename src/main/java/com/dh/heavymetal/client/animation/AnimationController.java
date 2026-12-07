@@ -62,6 +62,7 @@ public final class AnimationController {
         GUARD_EXIT,
         GUARD_BASH,
         PLUNGE,
+        PLUNGE_IMPACT,
         PLUNGE_RECOVERY
     }
 
@@ -119,6 +120,7 @@ public final class AnimationController {
             case GUARD_EXIT -> clips.guardExit();
             case GUARD_BASH -> clips.guardBash();
             case PLUNGE -> clips.plungeEnter();
+            case PLUNGE_IMPACT -> clips.plungeImpact();
             case PLUNGE_RECOVERY -> clips.plungeRecovery();
             case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
@@ -152,6 +154,18 @@ public final class AnimationController {
             case IDLE, WALK, SPRINT, CROUCH_IDLE, CROUCH_WALK, AIRBORNE -> true;
             default -> false;
         };
+    }
+
+    private static boolean isPlunging(State state) {
+        return switch (state) {
+            case PLUNGE, PLUNGE_IMPACT, PLUNGE_RECOVERY -> true;
+            default -> false;
+        };
+    }
+
+    private void updatePlungeAnimation(double nowTick) {
+        if (state == State.PLUNGE_IMPACT && active.isFinished(nowTick))
+            transitionTo(State.PLUNGE_RECOVERY, nowTick, 1.0);
     }
 
     private static boolean isGait(State state) {
@@ -273,7 +287,12 @@ public final class AnimationController {
         desiredLocomotion = desired;
         updateReturnBlend(nowTick);
 
-        if (state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH || state == State.PLUNGE)
+        if (isPlunging(state)) {
+            updatePlungeAnimation(nowTick);
+            return;
+        }
+
+        if (state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH)
             return;
         if (updateGuard(nowTick, guarding, desired))
             return;
@@ -306,6 +325,25 @@ public final class AnimationController {
 
         float rate = Mth.lerp(0.35F, active.playbackRate(), targetRate);
         active.setPlaybackRate(nowTick, rate);
+    }
+
+    private void startPlungeRecovery(double nowTick, int elapsedTicks) {
+        int impactTicks = (int) Math.ceil(clips.plungeImpact().duration() * 20.0);
+        if (elapsedTicks < impactTicks) {
+            transitionTo(State.PLUNGE_IMPACT, nowTick, 2.0);
+            if (elapsedTicks > 0) {
+                active.seekSilently(nowTick, elapsedTicks / 20.0F);
+                blendFrom = null;
+            }
+
+            return;
+        }
+
+        transitionTo(State.PLUNGE_RECOVERY, nowTick, 0.0);
+
+        float recoveryTime = (elapsedTicks - impactTicks) / 20.0F;
+        active.seekSilently(nowTick, recoveryTime);
+        blendFrom = null;
     }
 
     private boolean updateGuard(double nowTick, boolean guarding, State desired) {
@@ -397,7 +435,7 @@ public final class AnimationController {
                 if (state == State.GUARD_BASH) {
                     State next = guarding ? State.GUARD : State.GUARD_EXIT;
                     transitionTo(next, nowTick, GUARD_BASH_EXIT_BLEND_TICKS);
-                } else if (state == State.ATTACK || state == State.RECOVERY || state == State.PLUNGE) {
+                } else if (state == State.ATTACK || state == State.RECOVERY || isPlunging(state)) {
                     attackIndex = 0;
                     transitionTo(desiredLocomotion, nowTick, RECOVERY_EXIT_BLEND_TICKS);
                 }
@@ -408,7 +446,10 @@ public final class AnimationController {
                 transitionTo(State.PLUNGE, nowTick, 2.0);
                 plungeStartTick = nowTick - elapsedTicks;
             }
-            case PLUNGE_RECOVERY -> transitionTo(State.PLUNGE_RECOVERY, nowTick, 2.0);
+            case PLUNGE_RECOVERY -> {
+                startPlungeRecovery(nowTick, elapsedTicks);
+                return;
+            }
         }
 
         if (phase != Phase.IDLE && elapsedTicks > 0) {
