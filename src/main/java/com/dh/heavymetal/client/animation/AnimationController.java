@@ -34,17 +34,11 @@ public final class AnimationController {
     private static final double GUARD_BASH_EXIT_BLEND_TICKS = 3.0;
 
     private static final float PLUNGE_MAX_PITCH = 15.0F;
-    private static final double PLUNGE_CAMERA_BLEND_TICKS = 20.0;
+    private static final double PLUNGE_CAMERA_BLEND_TICKS = 16.0;
 
     private static final float PLUNGE_SWAY_AMPLITUDE = 2.5F;
     private static final double PLUNGE_SWAY_FREQUENCY = 3.0;
     private static final double PLUNGE_SWAY_BLEND_TICKS = 4.0;
-
-    private double plungeStartTick;
-    private State desiredLocomotion = State.IDLE;
-
-    private ViewmodelAnimation.Pose returnPose;
-    private double returnBlendTicks;
 
     public enum State {
         EQUIP,
@@ -80,6 +74,12 @@ public final class AnimationController {
     private double blendStartTick;
     private double blendDurationTicks;
 
+    private double plungeStartTick;
+    private State desiredLocomotion = State.IDLE;
+
+    private ViewmodelAnimation.Pose returnPose;
+    private double returnBlendTicks;
+
     private boolean moving;
 
     private int attackIndex;
@@ -95,181 +95,6 @@ public final class AnimationController {
             state = State.IDLE;
             active = new AnimationPlayer(clips.idle(), nowTick, true);
         }
-    }
-
-    public ViewmodelAnimation.Clips clips() {
-        return clips;
-    }
-
-    public State getState() {
-        return state;
-    }
-
-    private ViewmodelAnimation.Clip getClip(State state) {
-        return switch (state) {
-            case EQUIP -> clips.equip();
-            case IDLE -> clips.idle();
-            case WALK -> clips.walk();
-            case SPRINT -> clips.sprint();
-            case CROUCH_IDLE -> clips.crouchIdle();
-            case CROUCH_WALK -> clips.crouchWalk();
-            case AIRBORNE -> clips.airborne();
-            case GUARD_ENTER -> clips.guardEnter();
-            case GUARD -> clips.guard();
-            case GUARD_EXIT -> clips.guardExit();
-            case GUARD_BASH -> clips.guardBash();
-            case PLUNGE -> clips.plungeEnter();
-            case PLUNGE_IMPACT -> clips.plungeImpact();
-            case PLUNGE_RECOVERY -> clips.plungeRecovery();
-            case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
-        };
-    }
-
-    private static float sampleSway(double time, double frequency, double phase) {
-        double angle = time * Math.PI * 2.0 * frequency;
-        return (float) (Math.sin(angle + phase) * 0.7 + Math.sin(angle * 0.57 + phase) * 0.3);
-    }
-
-    private static Vector3f rotateAroundPivot(Vector3f position, Vector3f pivot, Quaternionf rotation) {
-        return new Vector3f(position).sub(pivot).rotate(rotation).add(pivot);
-    }
-
-    private static ViewmodelAnimation.ArmPose rotateArm(ViewmodelAnimation.ArmPose arm, Vector3f pivot, Quaternionf rotation) {
-        if (arm == null)
-            return null;
-
-        return new ViewmodelAnimation.ArmPose(
-                rotateAroundPivot(arm.position(), pivot, rotation),
-                new Quaternionf(rotation).mul(arm.rotation()).normalize()
-        );
-    }
-
-    private static boolean isLooping(State state) {
-        return isLocomotion(state) || state == State.GUARD;
-    }
-
-    private static boolean isLocomotion(State state) {
-        return switch (state) {
-            case IDLE, WALK, SPRINT, CROUCH_IDLE, CROUCH_WALK, AIRBORNE -> true;
-            default -> false;
-        };
-    }
-
-    private static boolean isPlunging(State state) {
-        return switch (state) {
-            case PLUNGE, PLUNGE_IMPACT, PLUNGE_RECOVERY -> true;
-            default -> false;
-        };
-    }
-
-    private void updatePlungeAnimation(double nowTick) {
-        if (state == State.PLUNGE_IMPACT && active.isFinished(nowTick))
-            transitionTo(State.PLUNGE_RECOVERY, nowTick, 1.0);
-    }
-
-    private static boolean isGait(State state) {
-        return state == State.WALK || state == State.SPRINT || state == State.CROUCH_WALK;
-    }
-
-    private static boolean isCrouch(State state) {
-        return state == State.CROUCH_IDLE || state == State.CROUCH_WALK;
-    }
-
-    private void transitionTo(State next, double nowTick, double durationTicks) {
-        if (state == next)
-            return;
-
-        ViewmodelAnimation.Clip clip = getClip(next);
-        if (clip != null)
-            beginTransition(next, clip, nowTick, durationTicks);
-    }
-
-    private void beginTransition(State next, ViewmodelAnimation.Clip clip, double nowTick, double durationTicks) {
-        weaponTrail.end(nowTick);
-        active.updateNotifies(nowTick, notifyHandler);
-
-        ViewmodelAnimation.Pose source = sample(nowTick);
-        returnPose = null;
-        returnBlendTicks = 0.0;
-
-        AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLooping(next));
-        if (isGait(state) && isGait(next) && active.clip().duration() > 0.0F) {
-            float phase = active.getTime(nowTick) / active.clip().duration();
-            target.seek(nowTick, phase * clip.duration());
-        }
-
-        blendFrom = source;
-        blendStartTick = nowTick;
-        blendDurationTicks = durationTicks;
-
-        active = target;
-        state = next;
-    }
-
-    private void startAttack(int index, double nowTick, double blendTicks) {
-        startAttack(index, clips.attack(index), nowTick, blendTicks);
-    }
-
-    private void startAttack(int index, ViewmodelAnimation.Clip clip, double nowTick, double blendTicks) {
-        double duration = Math.min(blendTicks, clip.duration() * 5.0);
-        beginTransition(State.ATTACK, clip, nowTick, duration);
-        attackIndex = index;
-    }
-
-    private void startRecovery(double nowTick) {
-        ViewmodelAnimation.Clip clip = clips.recovery(attackIndex);
-        double blendTicks = Math.min(RECOVERY_ENTER_BLEND_TICKS, clip.duration() * 5.0);
-        beginTransition(State.RECOVERY, clip, nowTick, blendTicks);
-    }
-
-    public ViewmodelAnimation.Pose sample(double nowTick) {
-        ViewmodelAnimation.Pose pose = active.sample(nowTick);
-        if (state == State.PLUNGE)
-            pose = applyPlungePose(pose, nowTick);
-
-        if (blendFrom != null && blendDurationTicks > 0.0) {
-            float alpha = Mth.clamp((float) ((nowTick - blendStartTick) / blendDurationTicks), 0.0F, 1.0F);
-            if (alpha < 1.0F)
-                pose = ViewmodelAnimation.Pose.blend(blendFrom, pose, smoothstep(alpha));
-        }
-
-        if (returnPose != null && returnBlendTicks > 0.0) {
-            double remaining = active.getRemainingTicks(nowTick);
-            float alpha = Mth.clamp((float) (1.0 - remaining / returnBlendTicks), 0.0F, 1.0F);
-            pose = ViewmodelAnimation.Pose.blend(pose, returnPose, smoothstep(alpha));
-        }
-
-        return pose;
-    }
-
-    private static float smoothstep(float alpha) {
-        return alpha * alpha * (3.0F - 2.0F * alpha);
-    }
-
-    private void updateReturnBlend(double currentTick) {
-        if (returnPose != null)
-            return;
-
-        double blendTicks = switch (state) {
-            case RECOVERY -> RECOVERY_TAIL_BLEND_TICKS;
-            case GUARD_EXIT -> GUARD_TAIL_BLEND_TICKS;
-            case PLUNGE_RECOVERY -> 6.0;
-            default -> 0.0;
-        };
-
-        if (blendTicks <= 0.0)
-            return;
-
-        double remaining = active.getRemainingTicks(currentTick);
-        if (remaining <= 0.0 || remaining > blendTicks)
-            return;
-
-        ViewmodelAnimation.Clip clip = getClip(desiredLocomotion);
-        if (clip == null)
-            return;
-
-        returnPose = clip.sample(0.0F);
-        returnBlendTicks = remaining;
     }
 
     public void tick(double nowTick, float speed, boolean sprinting, boolean grounded, boolean guarding, boolean crouching) {
@@ -326,96 +151,6 @@ public final class AnimationController {
         active.setPlaybackRate(nowTick, rate);
     }
 
-    private void startPlungeRecovery(double nowTick, int elapsedTicks) {
-        int impactTicks = (int) Math.ceil(clips.plungeImpact().duration() * 20.0);
-        if (elapsedTicks < impactTicks) {
-            transitionTo(State.PLUNGE_IMPACT, nowTick, 2.0);
-            if (elapsedTicks > 0) {
-                active.seekSilently(nowTick, elapsedTicks / 20.0F);
-                blendFrom = null;
-            }
-
-            return;
-        }
-
-        transitionTo(State.PLUNGE_RECOVERY, nowTick, 0.0);
-
-        float recoveryTime = (elapsedTicks - impactTicks) / 20.0F;
-        active.seekSilently(nowTick, recoveryTime);
-        blendFrom = null;
-    }
-
-    private boolean updateGuard(double nowTick, boolean guarding, State desired) {
-        if (guarding) {
-            if (state == State.GUARD_ENTER) {
-                if (active.isFinished(nowTick))
-                    transitionTo(State.GUARD, nowTick, GUARD_IDLE_BLEND_TICKS);
-            } else if (state != State.GUARD)
-                transitionTo(State.GUARD_ENTER, nowTick, GUARD_ENTER_BLEND_TICKS);
-
-            return true;
-        }
-
-        if (state == State.GUARD_ENTER || state == State.GUARD) {
-            transitionTo(State.GUARD_EXIT, nowTick, GUARD_EXIT_BLEND_TICKS);
-            return true;
-        }
-
-        if (state == State.GUARD_EXIT) {
-            if (active.isFinished(nowTick))
-                transitionTo(desired, nowTick, GUARD_LOCOMOTION_BLEND_TICKS);
-
-            return true;
-        }
-
-        return false;
-    }
-
-    private State getLocomotionState(boolean sprinting, boolean crouching) {
-        if (crouching)
-            return moving ? State.CROUCH_WALK : State.CROUCH_IDLE;
-        if (!moving)
-            return State.IDLE;
-        if (sprinting && clips.sprint() != null)
-            return State.SPRINT;
-        if (clips.walk() != null)
-            return State.WALK;
-
-        return State.IDLE;
-    }
-
-    private ViewmodelAnimation.Pose applyPlungePose(ViewmodelAnimation.Pose pose, double nowTick) {
-        double enterTicks = clips.plungeEnter().duration() * 20.0;
-        double elapsed = nowTick - plungeStartTick - enterTicks;
-        if (elapsed <= 0.0)
-            return pose;
-
-        float cameraAlpha = (float) Math.clamp(elapsed / PLUNGE_CAMERA_BLEND_TICKS, 0.0, 1.0);
-        float cameraPitch = PLUNGE_MAX_PITCH * smoothstep(cameraAlpha);
-        Quaternionf cameraRotation = new Quaternionf(pose.cameraRotation()).rotateX(-cameraPitch * Mth.DEG_TO_RAD).normalize();
-
-        double time = elapsed / 20.0;
-        float swayAlpha = (float) Math.clamp(elapsed / PLUNGE_SWAY_BLEND_TICKS, 0.0, 1.0);
-        float amplitude = PLUNGE_SWAY_AMPLITUDE * smoothstep(swayAlpha);
-
-        float pitch = sampleSway(time, PLUNGE_SWAY_FREQUENCY, 0.0) * amplitude;
-        float yaw = sampleSway(time, PLUNGE_SWAY_FREQUENCY * 0.8, 1.5) * amplitude * 0.4F;
-        float roll = sampleSway(time, PLUNGE_SWAY_FREQUENCY * 1.2, 2.8) * amplitude * 0.65F;
-
-        Quaternionf swayRotation = new Quaternionf().rotationYXZ(yaw * Mth.DEG_TO_RAD, pitch * Mth.DEG_TO_RAD, roll * Mth.DEG_TO_RAD);
-        Vector3f pivot = pose.rightArm() != null ? new Vector3f(0.0F, 4.0F / 16.0F, 0.0F).rotate(pose.rightArm().rotation()).add(pose.rightArm().position()) : new Vector3f(pose.position());
-
-        return new ViewmodelAnimation.Pose(
-                rotateAroundPivot(pose.position(), pivot, swayRotation),
-                new Quaternionf(swayRotation).mul(pose.rotation()).normalize(),
-                pose.cameraPosition(),
-                cameraRotation,
-                pose.cameraFovOffset(),
-                rotateArm(pose.rightArm(), pivot, swayRotation),
-                rotateArm(pose.leftArm(), pivot, swayRotation)
-        );
-    }
-
     public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
         switch (phase) {
             case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
@@ -460,7 +195,272 @@ public final class AnimationController {
             weaponTrail.begin(active.clip(), nowTick - elapsedTicks);
     }
 
+    public ViewmodelAnimation.Pose sample(double nowTick) {
+        ViewmodelAnimation.Pose pose = active.sample(nowTick);
+        if (state == State.PLUNGE)
+            pose = applyPlungePose(pose, nowTick);
+
+        if (blendFrom != null && blendDurationTicks > 0.0) {
+            float alpha = Mth.clamp((float) ((nowTick - blendStartTick) / blendDurationTicks), 0.0F, 1.0F);
+            if (alpha < 1.0F)
+                pose = ViewmodelAnimation.Pose.blend(blendFrom, pose, smoothstep(alpha));
+        }
+
+        if (returnPose != null && returnBlendTicks > 0.0) {
+            double remaining = active.getRemainingTicks(nowTick);
+            float alpha = Mth.clamp((float) (1.0 - remaining / returnBlendTicks), 0.0F, 1.0F);
+            pose = ViewmodelAnimation.Pose.blend(pose, returnPose, smoothstep(alpha));
+        }
+
+        return pose;
+    }
+
+    public ViewmodelAnimation.Clips clips() {
+        return clips;
+    }
+
+    public State getState() {
+        return state;
+    }
+
     public WeaponTrail weaponTrail() {
         return weaponTrail;
+    }
+
+    private void transitionTo(State next, double nowTick, double durationTicks) {
+        if (state == next)
+            return;
+
+        ViewmodelAnimation.Clip clip = getClip(next);
+        if (clip != null)
+            beginTransition(next, clip, nowTick, durationTicks);
+    }
+
+    private void beginTransition(State next, ViewmodelAnimation.Clip clip, double nowTick, double durationTicks) {
+        weaponTrail.end(nowTick);
+        active.updateNotifies(nowTick, notifyHandler);
+
+        ViewmodelAnimation.Pose source = sample(nowTick);
+        returnPose = null;
+        returnBlendTicks = 0.0;
+
+        AnimationPlayer target = new AnimationPlayer(clip, nowTick, isLooping(next));
+        if (isGait(state) && isGait(next) && active.clip().duration() > 0.0F) {
+            float phase = active.getTime(nowTick) / active.clip().duration();
+            target.seek(nowTick, phase * clip.duration());
+        }
+
+        blendFrom = source;
+        blendStartTick = nowTick;
+        blendDurationTicks = durationTicks;
+
+        active = target;
+        state = next;
+    }
+
+    private void startAttack(int index, double nowTick, double blendTicks) {
+        startAttack(index, clips.attack(index), nowTick, blendTicks);
+    }
+
+    private void startAttack(int index, ViewmodelAnimation.Clip clip, double nowTick, double blendTicks) {
+        double duration = Math.min(blendTicks, clip.duration() * 5.0);
+        beginTransition(State.ATTACK, clip, nowTick, duration);
+        attackIndex = index;
+    }
+
+    private void startRecovery(double nowTick) {
+        ViewmodelAnimation.Clip clip = clips.recovery(attackIndex);
+        double blendTicks = Math.min(RECOVERY_ENTER_BLEND_TICKS, clip.duration() * 5.0);
+        beginTransition(State.RECOVERY, clip, nowTick, blendTicks);
+    }
+
+    private void updateReturnBlend(double currentTick) {
+        if (returnPose != null)
+            return;
+
+        double blendTicks = switch (state) {
+            case RECOVERY -> RECOVERY_TAIL_BLEND_TICKS;
+            case GUARD_EXIT -> GUARD_TAIL_BLEND_TICKS;
+            case PLUNGE_RECOVERY -> 6.0;
+            default -> 0.0;
+        };
+
+        if (blendTicks <= 0.0)
+            return;
+
+        double remaining = active.getRemainingTicks(currentTick);
+        if (remaining <= 0.0 || remaining > blendTicks)
+            return;
+
+        ViewmodelAnimation.Clip clip = getClip(desiredLocomotion);
+        if (clip == null)
+            return;
+
+        returnPose = clip.sample(0.0F);
+        returnBlendTicks = remaining;
+    }
+
+    private boolean updateGuard(double nowTick, boolean guarding, State desired) {
+        if (guarding) {
+            if (state == State.GUARD_ENTER) {
+                if (active.isFinished(nowTick))
+                    transitionTo(State.GUARD, nowTick, GUARD_IDLE_BLEND_TICKS);
+            } else if (state != State.GUARD)
+                transitionTo(State.GUARD_ENTER, nowTick, GUARD_ENTER_BLEND_TICKS);
+
+            return true;
+        }
+
+        if (state == State.GUARD_ENTER || state == State.GUARD) {
+            transitionTo(State.GUARD_EXIT, nowTick, GUARD_EXIT_BLEND_TICKS);
+            return true;
+        }
+
+        if (state == State.GUARD_EXIT) {
+            if (active.isFinished(nowTick))
+                transitionTo(desired, nowTick, GUARD_LOCOMOTION_BLEND_TICKS);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private State getLocomotionState(boolean sprinting, boolean crouching) {
+        if (crouching)
+            return moving ? State.CROUCH_WALK : State.CROUCH_IDLE;
+        if (!moving)
+            return State.IDLE;
+        if (sprinting && clips.sprint() != null)
+            return State.SPRINT;
+        if (clips.walk() != null)
+            return State.WALK;
+
+        return State.IDLE;
+    }
+
+    private ViewmodelAnimation.Clip getClip(State state) {
+        return switch (state) {
+            case EQUIP -> clips.equip();
+            case IDLE -> clips.idle();
+            case WALK -> clips.walk();
+            case SPRINT -> clips.sprint();
+            case CROUCH_IDLE -> clips.crouchIdle();
+            case CROUCH_WALK -> clips.crouchWalk();
+            case AIRBORNE -> clips.airborne();
+            case GUARD_ENTER -> clips.guardEnter();
+            case GUARD -> clips.guard();
+            case GUARD_EXIT -> clips.guardExit();
+            case GUARD_BASH -> clips.guardBash();
+            case PLUNGE -> clips.plungeEnter();
+            case PLUNGE_IMPACT -> clips.plungeImpact();
+            case PLUNGE_RECOVERY -> clips.plungeRecovery();
+            case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
+        };
+    }
+
+    private static boolean isLooping(State state) {
+        return isLocomotion(state) || state == State.GUARD;
+    }
+
+    private static boolean isLocomotion(State state) {
+        return switch (state) {
+            case IDLE, WALK, SPRINT, CROUCH_IDLE, CROUCH_WALK, AIRBORNE -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isGait(State state) {
+        return state == State.WALK || state == State.SPRINT || state == State.CROUCH_WALK;
+    }
+
+    private static boolean isCrouch(State state) {
+        return state == State.CROUCH_IDLE || state == State.CROUCH_WALK;
+    }
+
+    private void startPlungeRecovery(double nowTick, int elapsedTicks) {
+        int impactTicks = (int) Math.ceil(clips.plungeImpact().duration() * 20.0);
+        if (elapsedTicks < impactTicks) {
+            transitionTo(State.PLUNGE_IMPACT, nowTick, 2.0);
+            if (elapsedTicks > 0) {
+                active.seekSilently(nowTick, elapsedTicks / 20.0F);
+                blendFrom = null;
+            }
+
+            return;
+        }
+
+        transitionTo(State.PLUNGE_RECOVERY, nowTick, 0.0);
+
+        float recoveryTime = (elapsedTicks - impactTicks) / 20.0F;
+        active.seekSilently(nowTick, recoveryTime);
+        blendFrom = null;
+    }
+
+    private void updatePlungeAnimation(double nowTick) {
+        if (state == State.PLUNGE_IMPACT && active.isFinished(nowTick))
+            transitionTo(State.PLUNGE_RECOVERY, nowTick, 1.0);
+    }
+
+    private static boolean isPlunging(State state) {
+        return switch (state) {
+            case PLUNGE, PLUNGE_IMPACT, PLUNGE_RECOVERY -> true;
+            default -> false;
+        };
+    }
+
+    private ViewmodelAnimation.Pose applyPlungePose(ViewmodelAnimation.Pose pose, double nowTick) {
+        double enterTicks = clips.plungeEnter().duration() * 20.0;
+        double elapsed = nowTick - plungeStartTick - enterTicks;
+        if (elapsed <= 0.0)
+            return pose;
+
+        float cameraAlpha = (float) Math.clamp(elapsed / PLUNGE_CAMERA_BLEND_TICKS, 0.0, 1.0);
+        float cameraPitch = PLUNGE_MAX_PITCH * smoothstep(cameraAlpha);
+        Quaternionf cameraRotation = new Quaternionf(pose.cameraRotation()).rotateX(-cameraPitch * Mth.DEG_TO_RAD).normalize();
+
+        double time = elapsed / 20.0;
+        float swayAlpha = (float) Math.clamp(elapsed / PLUNGE_SWAY_BLEND_TICKS, 0.0, 1.0);
+        float amplitude = PLUNGE_SWAY_AMPLITUDE * smoothstep(swayAlpha);
+
+        float pitch = sampleSway(time, PLUNGE_SWAY_FREQUENCY, 0.0) * amplitude;
+        float yaw = sampleSway(time, PLUNGE_SWAY_FREQUENCY * 0.8, 1.5) * amplitude * 0.4F;
+        float roll = sampleSway(time, PLUNGE_SWAY_FREQUENCY * 1.2, 2.8) * amplitude * 0.65F;
+
+        Quaternionf swayRotation = new Quaternionf().rotationYXZ(yaw * Mth.DEG_TO_RAD, pitch * Mth.DEG_TO_RAD, roll * Mth.DEG_TO_RAD);
+        Vector3f pivot = pose.rightArm() != null ? new Vector3f(0.0F, 4.0F / 16.0F, 0.0F).rotate(pose.rightArm().rotation()).add(pose.rightArm().position()) : new Vector3f(pose.position());
+
+        return new ViewmodelAnimation.Pose(
+                rotateAroundPivot(pose.position(), pivot, swayRotation),
+                new Quaternionf(swayRotation).mul(pose.rotation()).normalize(),
+                pose.cameraPosition(),
+                cameraRotation,
+                pose.cameraFovOffset(),
+                rotateArm(pose.rightArm(), pivot, swayRotation),
+                rotateArm(pose.leftArm(), pivot, swayRotation)
+        );
+    }
+
+    private static float sampleSway(double time, double frequency, double phase) {
+        double angle = time * Math.PI * 2.0 * frequency;
+        return (float) (Math.sin(angle + phase) * 0.7 + Math.sin(angle * 0.57 + phase) * 0.3);
+    }
+
+    private static Vector3f rotateAroundPivot(Vector3f position, Vector3f pivot, Quaternionf rotation) {
+        return new Vector3f(position).sub(pivot).rotate(rotation).add(pivot);
+    }
+
+    private static ViewmodelAnimation.ArmPose rotateArm(ViewmodelAnimation.ArmPose arm, Vector3f pivot, Quaternionf rotation) {
+        if (arm == null)
+            return null;
+
+        return new ViewmodelAnimation.ArmPose(
+                rotateAroundPivot(arm.position(), pivot, rotation),
+                new Quaternionf(rotation).mul(arm.rotation()).normalize()
+        );
+    }
+
+    private static float smoothstep(float alpha) {
+        return alpha * alpha * (3.0F - 2.0F * alpha);
     }
 }

@@ -1,10 +1,8 @@
 package com.dh.heavymetal.feature.greatsword;
 
-import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import com.dh.heavymetal.network.DebugHitboxPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -13,21 +11,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
-public final class  GreatswordHitbox {
-    public static AABB createBox(ServerPlayer player, GreatswordAttack attack, Vec3 forward) {
-        double halfSize = attack.hitboxSize * 0.5;
-        Vec3 center = player.getEyePosition().add(forward.scale(halfSize));
-
-        return new AABB(
-                center.x - halfSize,
-                center.y - halfSize,
-                center.z - halfSize,
-                center.x + halfSize,
-                center.y + halfSize,
-                center.z + halfSize
-        );
-    }
-
+public final class GreatswordHitbox {
     public static int attack(ServerPlayer player, GreatswordAttack attack, GreatswordAim aim) {
         Vec3 forward = aim.direction();
 
@@ -49,6 +33,20 @@ public final class  GreatswordHitbox {
         }
 
         return hitCount;
+    }
+
+    public static AABB createBox(ServerPlayer player, GreatswordAttack attack, Vec3 forward) {
+        double halfSize = attack.hitboxSize * 0.5;
+        Vec3 center = player.getEyePosition().add(forward.scale(halfSize));
+
+        return new AABB(
+                center.x - halfSize,
+                center.y - halfSize,
+                center.z - halfSize,
+                center.x + halfSize,
+                center.y + halfSize,
+                center.z + halfSize
+        );
     }
 
     private static boolean isValidTarget(ServerPlayer player, LivingEntity target, Vec3 forward) {

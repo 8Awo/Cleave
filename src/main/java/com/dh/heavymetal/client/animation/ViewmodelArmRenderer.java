@@ -17,18 +17,6 @@ public final class ViewmodelArmRenderer {
     private static final ModelPart CLASSIC = createModel(false);
     private static final ModelPart SLIM = createModel(true);
 
-    private static ModelPart createModel(boolean slim) {
-        ModelPart root = LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, slim), 64, 64).bakeRoot();
-        for (String name : new String[]{"right_arm", "left_arm", "right_sleeve", "left_sleeve"}) {
-            ModelPart part = root.getChild(name);
-
-            part.setPos(0.0F, 0.0F, 0.0F);
-            part.setRotation(0.0F, 0.0F, 0.0F);
-        }
-
-        return root;
-    }
-
     public static void render(PoseStack poseStack, MultiBufferSource buffer, LocalPlayer player, HumanoidArm arm, ViewmodelAnimation.ArmPose pose, int light) {
         if (pose == null || player.isInvisible())
             return;
@@ -54,5 +42,17 @@ public final class ViewmodelArmRenderer {
         } finally {
             poseStack.popPose();
         }
+    }
+
+    private static ModelPart createModel(boolean slim) {
+        ModelPart root = LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, slim), 64, 64).bakeRoot();
+        for (String name : new String[]{"right_arm", "left_arm", "right_sleeve", "left_sleeve"}) {
+            ModelPart part = root.getChild(name);
+
+            part.setPos(0.0F, 0.0F, 0.0F);
+            part.setRotation(0.0F, 0.0F, 0.0F);
+        }
+
+        return root;
     }
 }

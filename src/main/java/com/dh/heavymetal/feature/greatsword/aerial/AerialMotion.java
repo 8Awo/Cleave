@@ -8,7 +8,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -30,6 +29,78 @@ public final class AerialMotion {
 
     public static final float MAX_ATTACK_FALL_DISTANCE = 10.0F;
     private static final double PLUNGE_VELOCITY = -0.9;
+
+    private static final Map<ServerPlayer, State> STATES = new HashMap<>();
+
+    private static final class State {
+        final int startTick;
+        final ItemStack weapon;
+        boolean plungeUsed;
+        boolean plungePreparing;
+
+        boolean active = true;
+
+        State(ServerPlayer player) {
+            startTick = player.tickCount;
+            weapon = player.getMainHandItem();
+        }
+    }
+
+    public static boolean start(ServerPlayer player) {
+        if (!isValid(player) || player.onGround())
+            return false;
+        if (player.fallDistance > MAX_ATTACK_FALL_DISTANCE)
+            return false;
+        if (STATES.containsKey(player))
+            return false;
+        if (player.getAttribute(Attributes.GRAVITY) == null)
+            return false;
+
+        STATES.put(player, new State(player));
+        setGravityMultiplier(player, GRAVITY_MULTIPLIER);
+
+        return true;
+    }
+
+    public static void tick(ServerPlayer player) {
+        State state = STATES.get(player);
+        if (state == null)
+            return;
+
+        if (!player.isAlive() || player.onGround()) {
+            clear(player);
+            return;
+        }
+
+        if (state.plungePreparing) {
+            if (!isValid(player) || player.getMainHandItem() != state.weapon)
+                stop(player, state);
+
+            return;
+        }
+
+        if (!state.active)
+            return;
+
+        if (!isValid(player) || player.getMainHandItem() != state.weapon) {
+            stop(player, state);
+            return;
+        }
+
+        int elapsed = player.tickCount - state.startTick;
+        if (elapsed < SUSPEND_TICKS)
+            return;
+
+        if (elapsed >= SUSPEND_TICKS + RESTORE_TICKS) {
+            stop(player, state);
+            return;
+        }
+
+        double alpha = Math.clamp((double) (elapsed - SUSPEND_TICKS) / RESTORE_TICKS, 0.0, 1.0);
+        alpha = alpha * alpha * (3.0 - 2.0 * alpha);
+
+        setGravityMultiplier(player, Mth.lerp(alpha, GRAVITY_MULTIPLIER, 1.0));
+    }
 
     public static boolean tryPreparePlunge(ServerPlayer player) {
         State state = STATES.get(player);
@@ -77,85 +148,6 @@ public final class AerialMotion {
         return true;
     }
 
-    private static final Map<ServerPlayer, State> STATES = new HashMap<>();
-
-    private static final class State {
-        final int startTick;
-        final ItemStack weapon;
-        boolean plungeUsed;
-        boolean plungePreparing;
-
-        boolean active = true;
-
-        State(ServerPlayer player) {
-            startTick = player.tickCount;
-            weapon = player.getMainHandItem();
-        }
-    }
-
-    public static void tick(ServerPlayer player) {
-        State state = STATES.get(player);
-        if (state == null)
-            return;
-
-        if (!player.isAlive() || player.onGround()) {
-            clear(player);
-            return;
-        }
-
-        if (state.plungePreparing) {
-            if (!isValid(player) || player.getMainHandItem() != state.weapon)
-                stop(player, state);
-
-            return;
-        }
-
-        if (!state.active)
-            return;
-
-        if (!isValid(player) || player.getMainHandItem() != state.weapon) {
-            stop(player, state);
-            return;
-        }
-
-        int elapsed = player.tickCount - state.startTick;
-        if (elapsed < SUSPEND_TICKS)
-            return;
-
-        if (elapsed >= SUSPEND_TICKS + RESTORE_TICKS) {
-            stop(player, state);
-            return;
-        }
-
-        double alpha = Math.clamp((double) (elapsed - SUSPEND_TICKS) / RESTORE_TICKS, 0.0, 1.0);
-        alpha = alpha * alpha * (3.0 - 2.0 * alpha);
-
-        setGravityMultiplier(player, Mth.lerp(alpha, GRAVITY_MULTIPLIER, 1.0));
-    }
-
-    public static boolean start(ServerPlayer player) {
-        if (!isValid(player) || player.onGround())
-            return false;
-        if (player.fallDistance > MAX_ATTACK_FALL_DISTANCE)
-            return false;
-        if (STATES.containsKey(player))
-            return false;
-        if (player.getAttribute(Attributes.GRAVITY) == null)
-            return false;
-
-        STATES.put(player, new State(player));
-        setGravityMultiplier(player, GRAVITY_MULTIPLIER);
-
-        return true;
-    }
-
-    private static void stop(LivingEntity entity, State state) {
-        state.active = false;
-        state.plungePreparing = false;
-
-        setGravityMultiplier(entity, 1.0);
-    }
-
     public static void cancelPlungePreparation(ServerPlayer player) {
         State state = STATES.get(player);
         if (state != null && state.plungePreparing)
@@ -167,24 +159,14 @@ public final class AerialMotion {
         setGravityMultiplier(entity, 1.0);
     }
 
-    private static void setGravityMultiplier(LivingEntity entity, double multiplier) {
-        AttributeInstance attribute = entity.getAttribute(Attributes.GRAVITY);
-        if (attribute == null)
-            return;
+    public static boolean isActive(ServerPlayer player) {
+        State state = STATES.get(player);
 
-        AttributeModifier existing = attribute.getModifier(MODIFIER_ID);
-        if (multiplier >= 1.0) {
-            if (existing != null)
-                attribute.removeModifier(MODIFIER_ID);
-
-            return;
-        }
-
-        double amount = multiplier - 1.0;
-        if (existing != null && existing.amount() == amount)
-            return;
-
-        attribute.addOrUpdateTransientModifier(new AttributeModifier(MODIFIER_ID, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        return state != null
+                && state.active
+                && !player.onGround()
+                && isValid(player)
+                && player.getMainHandItem() == state.weapon;
     }
 
     public static float getAirControlMultiplier(Player player) {
@@ -215,17 +197,33 @@ public final class AerialMotion {
                 && !player.isNoGravity()
                 && !player.isUsingItem()
                 && GreatswordTwoHanded.canUse(player)
-                && GreatswordTwoHanded.canUse(player)
                 && GreatswordEnchantments.hasAerialAttack(player);
     }
 
-    public static boolean isActive(ServerPlayer player) {
-        State state = STATES.get(player);
+    private static void stop(LivingEntity entity, State state) {
+        state.active = false;
+        state.plungePreparing = false;
 
-        return state != null
-                && state.active
-                && !player.onGround()
-                && isValid(player)
-                && player.getMainHandItem() == state.weapon;
+        setGravityMultiplier(entity, 1.0);
+    }
+
+    private static void setGravityMultiplier(LivingEntity entity, double multiplier) {
+        AttributeInstance attribute = entity.getAttribute(Attributes.GRAVITY);
+        if (attribute == null)
+            return;
+
+        AttributeModifier existing = attribute.getModifier(MODIFIER_ID);
+        if (multiplier >= 1.0) {
+            if (existing != null)
+                attribute.removeModifier(MODIFIER_ID);
+
+            return;
+        }
+
+        double amount = multiplier - 1.0;
+        if (existing != null && existing.amount() == amount)
+            return;
+
+        attribute.addOrUpdateTransientModifier(new AttributeModifier(MODIFIER_ID, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 }

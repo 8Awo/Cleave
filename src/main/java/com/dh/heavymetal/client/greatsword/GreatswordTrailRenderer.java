@@ -81,6 +81,28 @@ public final class GreatswordTrailRenderer {
         }
     }
 
+    private static List<CenterPoint> collectPoints(ViewmodelAnimation.Clip clip, Vector3f cameraPosition, Quaternionf inverseCamera, float from, float to, float nowTime) {
+        List<CenterPoint> points = new ArrayList<>();
+        points.add(sampleCenter(clip, cameraPosition, inverseCamera, from, nowTime));
+
+        int first = Mth.floor(from * WeaponTrail.SAMPLE_RATE) + 1;
+        for (int i = first; ; i++) {
+            float time = (float) i / WeaponTrail.SAMPLE_RATE;
+            if (time >= to - EPSILON)
+                break;
+            if (time > from + EPSILON)
+                points.add(sampleCenter(clip, cameraPosition, inverseCamera, time, nowTime));
+        }
+
+        if (points.size() == 1) {
+            float middle = (from + to) * 0.5F;
+            points.add(sampleCenter(clip, cameraPosition, inverseCamera, middle, nowTime));
+        }
+
+        points.add(sampleCenter(clip, cameraPosition, inverseCamera, to, nowTime));
+        return points;
+    }
+
     private static CenterPoint sampleCenter(ViewmodelAnimation.Clip clip, Vector3f cameraPosition, Quaternionf inverseCamera, float time, float nowTime) {
         BladeRig.Segment reference = clip.sampleReferenceBlade(time);
 
@@ -92,6 +114,10 @@ public final class GreatswordTrailRenderer {
         float u = time / clip.duration();
 
         return new CenterPoint(center, time, u, life);
+    }
+
+    private static Vector3f toCameraSpace(Vector3f point, Vector3f cameraPosition, Quaternionf inverseCamera) {
+        return new Vector3f(point).sub(cameraPosition).rotate(inverseCamera);
     }
 
     private static Vector3f calculateSide(Vector3f previous, Vector3f center, Vector3f next, Vector3f previousSide) {
@@ -123,59 +149,6 @@ public final class GreatswordTrailRenderer {
         return side;
     }
 
-    private static TrailPoint createSection(CenterPoint point, Vector3f side, float halfWidth) {
-        Vector3f offset = new Vector3f(side).mul(halfWidth);
-        Vector3f left = new Vector3f(point.position()).sub(offset);
-        Vector3f right = new Vector3f(point.position()).add(offset);
-
-        return new TrailPoint(new BladeRig.Segment(left, right), point.u(), point.life());
-    }
-
-    private static Vector3f toCameraSpace(Vector3f point, Vector3f cameraPosition, Quaternionf inverseCamera) {
-        return new Vector3f(point).sub(cameraPosition).rotate(inverseCamera);
-    }
-
-    private static void emitQuad(VertexConsumer consumer, PoseStack.Pose matrix, TrailPoint previous, TrailPoint current) {
-        vertex(consumer, matrix, previous.segment().base(), previous.u(), 0.0f, previous.life());
-        vertex(consumer, matrix, previous.segment().tip(), previous.u(), 1.0f, previous.life());
-
-        vertex(consumer, matrix, current.segment().tip(), current.u(), 1.0f, current.life());
-        vertex(consumer, matrix, current.segment().base(), current.u(), 0.0f, current.life());
-    }
-
-    private static void vertex(VertexConsumer consumer, PoseStack.Pose matrix, Vector3f position, float u, float v, float life) {
-        consumer.addVertex(matrix, position).setUv(u, v).setColor(1.0f, 1.0f, 1.0f, life);
-    }
-
-    private static List<CenterPoint> collectPoints(ViewmodelAnimation.Clip clip, Vector3f cameraPosition, Quaternionf inverseCamera, float from, float to, float nowTime) {
-        List<CenterPoint> points = new ArrayList<>();
-        points.add(sampleCenter(clip, cameraPosition, inverseCamera, from, nowTime));
-
-        int first = Mth.floor(from * WeaponTrail.SAMPLE_RATE) + 1;
-        for (int i = first; ; i++) {
-            float time = (float) i / WeaponTrail.SAMPLE_RATE;
-            if (time >= to - EPSILON)
-                break;
-            if (time > from + EPSILON)
-                points.add(sampleCenter(clip, cameraPosition, inverseCamera, time, nowTime));
-        }
-
-        if (points.size() == 1) {
-            float middle = (from + to) * 0.5F;
-            points.add(sampleCenter(clip, cameraPosition, inverseCamera, middle, nowTime));
-        }
-
-        points.add(sampleCenter(clip, cameraPosition, inverseCamera, to, nowTime));
-        return points;
-    }
-
-    private static float calculateWidth(float speed, float taper) {
-        float t = smoothstep((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED));
-        float width = Mth.lerp(t, MIN_HALF_WIDTH, MAX_HALF_WIDTH);
-
-        return width * taper;
-    }
-
     private static float calculateSpeed(CenterPoint previous, CenterPoint current, CenterPoint next) {
         float deltaTime = next.time() - previous.time();
         if (deltaTime <= EPSILON)
@@ -183,11 +156,6 @@ public final class GreatswordTrailRenderer {
 
         float distance = previous.position().distance(current.position()) + current.position().distance(next.position());
         return distance / deltaTime;
-    }
-
-    private static float smoothstep(float value) {
-        float t = Mth.clamp(value, 0.0f, 1.0f);
-        return t * t * (3.0f - 2.0f * t);
     }
 
     private static float calculateTaper(float time, float from, float to) {
@@ -203,5 +171,37 @@ public final class GreatswordTrailRenderer {
         float tail = smoothstep((time - from) / tailDuration);
 
         return head * tail;
+    }
+
+    private static float calculateWidth(float speed, float taper) {
+        float t = smoothstep((speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED));
+        float width = Mth.lerp(t, MIN_HALF_WIDTH, MAX_HALF_WIDTH);
+
+        return width * taper;
+    }
+
+    private static TrailPoint createSection(CenterPoint point, Vector3f side, float halfWidth) {
+        Vector3f offset = new Vector3f(side).mul(halfWidth);
+        Vector3f left = new Vector3f(point.position()).sub(offset);
+        Vector3f right = new Vector3f(point.position()).add(offset);
+
+        return new TrailPoint(new BladeRig.Segment(left, right), point.u(), point.life());
+    }
+
+    private static void emitQuad(VertexConsumer consumer, PoseStack.Pose matrix, TrailPoint previous, TrailPoint current) {
+        vertex(consumer, matrix, previous.segment().base(), previous.u(), 0.0f, previous.life());
+        vertex(consumer, matrix, previous.segment().tip(), previous.u(), 1.0f, previous.life());
+
+        vertex(consumer, matrix, current.segment().tip(), current.u(), 1.0f, current.life());
+        vertex(consumer, matrix, current.segment().base(), current.u(), 0.0f, current.life());
+    }
+
+    private static void vertex(VertexConsumer consumer, PoseStack.Pose matrix, Vector3f position, float u, float v, float life) {
+        consumer.addVertex(matrix, position).setUv(u, v).setColor(1.0f, 1.0f, 1.0f, life);
+    }
+
+    private static float smoothstep(float value) {
+        float t = Mth.clamp(value, 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
     }
 }

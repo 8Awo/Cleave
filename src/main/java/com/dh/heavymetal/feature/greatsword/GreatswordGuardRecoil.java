@@ -35,10 +35,6 @@ public final class GreatswordGuardRecoil {
         PENDING.merge(player, impulse, GreatswordGuardRecoil::strongerImpulse);
     }
 
-    private static Vec3 strongerImpulse(Vec3 previous, Vec3 next) {
-        return next.lengthSqr() > previous.lengthSqr() ? next : previous;
-    }
-
     public static void tick(ServerPlayer player) {
         Vec3 impulse = PENDING.remove(player);
         if (impulse == null || !player.isAlive() || player.isPassenger())
@@ -56,5 +52,9 @@ public final class GreatswordGuardRecoil {
 
     public static void clear(ServerPlayer player) {
         PENDING.remove(player);
+    }
+
+    private static Vec3 strongerImpulse(Vec3 previous, Vec3 next) {
+        return next.lengthSqr() > previous.lengthSqr() ? next : previous;
     }
 }

@@ -148,37 +148,6 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
         }
     }
 
-    private static Clip load(ResourceManager manager, String name) throws IOException {
-        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("heavy_metal", "animations/greatsword/" + name + ".json");
-        try (BufferedReader reader = manager.openAsReader(id)) {
-            Clip clip = GSON.fromJson(reader, Clip.class);
-            if (clip == null || clip.frames() == null || clip.frames().length == 0)
-                throw new IOException("Invalid animation: " + id);
-            if (!Float.isFinite(clip.duration()) || clip.duration() < 0.0F)
-                throw new IOException("Invalid duration: " + id);
-
-            for (Frame frame : clip.frames()) {
-                if (frame == null || frame.position() == null || frame.position().length != 3 || frame.rotation() == null || frame.rotation().length != 4)
-                    throw new IOException("Invalid frame: " + id);
-                if (frame.cameraPosition() == null || frame.cameraPosition().length != 3 || frame.cameraRotation() == null || frame.cameraRotation().length != 4 || !Float.isFinite(frame.cameraFovOffset()))
-                    throw new IOException("Invalid camera frame: " + id);
-            }
-
-            validateEvents(clip, id);
-            validateBlade(clip, id);
-
-            return clip;
-        }
-    }
-
-    private static Clip loadAction(ResourceManager manager, String name) throws IOException {
-        Clip clip = load(manager, name);
-        if (clip.duration() <= 0.0f)
-            throw new IOException("Action animation must have a positive duration: " + name);
-
-        return clip;
-    }
-
     @Override
     protected Clips prepare(ResourceManager manager, ProfilerFiller profiler) {
         try {
@@ -217,6 +186,37 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
     public Clips getClips() {
         return clips;
+    }
+
+    private static Clip loadAction(ResourceManager manager, String name) throws IOException {
+        Clip clip = load(manager, name);
+        if (clip.duration() <= 0.0f)
+            throw new IOException("Action animation must have a positive duration: " + name);
+
+        return clip;
+    }
+
+    private static Clip load(ResourceManager manager, String name) throws IOException {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("heavy_metal", "animations/greatsword/" + name + ".json");
+        try (BufferedReader reader = manager.openAsReader(id)) {
+            Clip clip = GSON.fromJson(reader, Clip.class);
+            if (clip == null || clip.frames() == null || clip.frames().length == 0)
+                throw new IOException("Invalid animation: " + id);
+            if (!Float.isFinite(clip.duration()) || clip.duration() < 0.0F)
+                throw new IOException("Invalid duration: " + id);
+
+            for (Frame frame : clip.frames()) {
+                if (frame == null || frame.position() == null || frame.position().length != 3 || frame.rotation() == null || frame.rotation().length != 4)
+                    throw new IOException("Invalid frame: " + id);
+                if (frame.cameraPosition() == null || frame.cameraPosition().length != 3 || frame.cameraRotation() == null || frame.cameraRotation().length != 4 || !Float.isFinite(frame.cameraFovOffset()))
+                    throw new IOException("Invalid camera frame: " + id);
+            }
+
+            validateEvents(clip, id);
+            validateBlade(clip, id);
+
+            return clip;
+        }
     }
 
     private static void validateEvents(Clip clip, ResourceLocation id) throws IOException {

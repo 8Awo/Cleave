@@ -15,6 +15,26 @@ public final class GreatswordImpactEffects {
         player.serverLevel().sendParticles(ParticleTypes.CRIT, position.x, position.y, position.z, 6, 0.06, 0.06, 0.06, 0.12);
     }
 
+    public static void spawnBash(ServerPlayer player, AABB targetBox) {
+        Vec3 position = calculateImpactPosition(player, targetBox);
+        player.serverLevel().sendParticles(ParticleTypes.POOF, position.x, position.y, position.z, 3, 0.08, 0.08, 0.08, 0.04);
+    }
+
+    public static void spawnPlungeImpact(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+
+        Vec3 position = player.position();
+        BlockPos groundPos = player.getOnPos();
+        BlockState ground = level.getBlockState(groundPos);
+
+        if (!ground.isAir()) {
+            BlockParticleOption particle = new BlockParticleOption(ParticleTypes.BLOCK, ground);
+            level.sendParticles(particle, position.x, position.y + 0.1, position.z, 32, 0.65, 0.12, 0.65, 0.22);
+        }
+
+        level.sendParticles(ParticleTypes.POOF, position.x, position.y + 0.15, position.z, 12, 0.8, 0.08, 0.8, 0.06);
+    }
+
     private static Vec3 calculateImpactPosition(ServerPlayer player, AABB box) {
         Vec3 center = box.getCenter();
         Vec3 direction = player.getEyePosition().subtract(center);
@@ -34,25 +54,5 @@ public final class GreatswordImpactEffects {
         Vec3 surface = center.add(direction.scale(scale));
 
         return surface.add(direction.normalize().scale(0.04));
-    }
-
-    public static void spawnBash(ServerPlayer player, AABB targetBox) {
-        Vec3 position = calculateImpactPosition(player, targetBox);
-        player.serverLevel().sendParticles(ParticleTypes.POOF, position.x, position.y, position.z, 3, 0.08, 0.08, 0.08, 0.04);
-    }
-
-    public static void spawnPlungeImpact(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
-
-        Vec3 position = player.position();
-        BlockPos groundPos = player.getOnPos();
-        BlockState ground = level.getBlockState(groundPos);
-
-        if (!ground.isAir()) {
-            BlockParticleOption particle = new BlockParticleOption(ParticleTypes.BLOCK, ground);
-            level.sendParticles(particle, position.x, position.y + 0.1, position.z, 32, 0.65, 0.12, 0.65, 0.22);
-        }
-
-        level.sendParticles(ParticleTypes.POOF, position.x, position.y + 0.15, position.z, 12, 0.8, 0.08, 0.8, 0.06);
     }
 }

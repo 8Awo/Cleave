@@ -12,9 +12,12 @@ public final class GreatswordPickup {
 
     private static final ThreadLocal<Context> CONTEXT = new ThreadLocal<>();
 
-    public static boolean isManualPickup(Player player, ItemEntity entity) {
-        Context context = CONTEXT.get();
-        return context != null && context.player() == player && context.entity() == entity;
+    public static void requestPickup(ServerPlayer player, int entityId) {
+        ItemEntity target = GreatswordTargeting.findTarget(player);
+        if (target == null || target.getId() != entityId)
+            return;
+
+        pickup(player, target);
     }
 
     public static void pickup(ServerPlayer player, ItemEntity entity) {
@@ -33,14 +36,6 @@ public final class GreatswordPickup {
         }
     }
 
-    public static void requestPickup(ServerPlayer player, int entityId) {
-        ItemEntity target = GreatswordTargeting.findTarget(player);
-        if (target == null || target.getId() != entityId)
-            return;
-
-        pickup(player, target);
-    }
-
     public static boolean addToInventory(Inventory inventory, ItemEntity entity, ItemStack stack) {
         if (isManualPickup(inventory.player, entity) && stack.is(ModItems.GREATSWORD.get())) {
             int selected = inventory.selected;
@@ -49,5 +44,10 @@ public final class GreatswordPickup {
         }
 
         return inventory.add(stack);
+    }
+
+    public static boolean isManualPickup(Player player, ItemEntity entity) {
+        Context context = CONTEXT.get();
+        return context != null && context.player() == player && context.entity() == entity;
     }
 }

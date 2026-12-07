@@ -35,30 +35,8 @@ public class AnimationPlayer {
         }
     }
 
-    private double getElapsedTime(double nowTick) {
-        return anchorTime + Math.max(0.0, nowTick - anchorTick) / 20.0 * playbackRate;
-    }
-
-    public float getTime(double nowTick) {
-        float duration = clip.duration();
-        if (duration <= 0.0f)
-            return 0.0f;
-
-        double elapsed = getElapsedTime(nowTick);
-        if (looping)
-            return (float) (elapsed % duration);
-
-        return (float) Math.min(elapsed, duration);
-    }
-
-    public void setPlaybackRate(double nowTick, float rate) {
-        float nextRate = Math.clamp(rate, 0.35f, 2.0f);
-        if (playbackRate == nextRate)
-            return;
-
-        anchorTime = getTime(nowTick);
-        anchorTick = nowTick;
-        playbackRate = nextRate;
+    public ViewmodelAnimation.Pose sample(double nowTick) {
+        return clip.sample(getTime(nowTick));
     }
 
     public void seek(double nowTick, float time) {
@@ -77,12 +55,38 @@ public class AnimationPlayer {
             nextNotifyIndex++;
     }
 
-    public boolean isFinished(double nowTick) {
-        return !looping && getRemainingTicks(nowTick) <= 0.00001;
+    public void setPlaybackRate(double nowTick, float rate) {
+        float nextRate = Math.clamp(rate, 0.35f, 2.0f);
+        if (playbackRate == nextRate)
+            return;
+
+        anchorTime = getTime(nowTick);
+        anchorTick = nowTick;
+        playbackRate = nextRate;
     }
 
-    public ViewmodelAnimation.Pose sample(double nowTick) {
-        return clip.sample(getTime(nowTick));
+    public float getTime(double nowTick) {
+        float duration = clip.duration();
+        if (duration <= 0.0f)
+            return 0.0f;
+
+        double elapsed = getElapsedTime(nowTick);
+        if (looping)
+            return (float) (elapsed % duration);
+
+        return (float) Math.min(elapsed, duration);
+    }
+
+    public double getRemainingTicks(double nowTick) {
+        if (looping)
+            return Double.POSITIVE_INFINITY;
+
+        double remaining = Math.max(0.0, clip.duration() - getElapsedTime(nowTick));
+        return remaining * 20.0 / playbackRate;
+    }
+
+    public boolean isFinished(double nowTick) {
+        return !looping && getRemainingTicks(nowTick) <= 0.00001;
     }
 
     public ViewmodelAnimation.Clip clip() {
@@ -93,11 +97,7 @@ public class AnimationPlayer {
         return playbackRate;
     }
 
-    public double getRemainingTicks(double nowTick) {
-        if (looping)
-            return Double.POSITIVE_INFINITY;
-
-        double remaining = Math.max(0.0, clip.duration() - getElapsedTime(nowTick));
-        return remaining * 20.0 / playbackRate;
+    private double getElapsedTime(double nowTick) {
+        return anchorTime + Math.max(0.0, nowTick - anchorTick) / 20.0 * playbackRate;
     }
 }

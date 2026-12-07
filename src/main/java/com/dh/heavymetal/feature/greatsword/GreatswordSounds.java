@@ -13,6 +13,8 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 public final class GreatswordSounds {
+    private static final double MAX_PLUNGE_SOUND_HEIGHT = 10.0;
+
     public static final SoundCue SWING = new SoundCue(List.of(
             new SoundLayer(SoundEvents.PLAYER_ATTACK_SWEEP, 0.85F, 0.70F, 0.04F),
             new SoundLayer(SoundEvents.PLAYER_ATTACK_NODAMAGE, 0.40F, 0.60F, 0.04F),
@@ -89,8 +91,6 @@ public final class GreatswordSounds {
         float pitch = Mth.lerp(strength, 1.08F, 0.80F);
         GUARD_IMPACT.play(player.serverLevel(), player.position(), SoundSource.PLAYERS, volume, pitch);
     }
-
-    private static final double MAX_PLUNGE_SOUND_HEIGHT = 10.0;
 
     public static void playPlungeImpact(ServerPlayer player, double fallDistance) {
         float strength = (float) Math.sqrt(Math.clamp(fallDistance / MAX_PLUNGE_SOUND_HEIGHT, 0.0, 1.0));

@@ -26,12 +26,9 @@ public final class GreatswordCombatController {
     public static final int PLUNGE_BUFFER_TICK = GreatswordAttack.AERIAL.getSwingStartTick();
     public static final int PLUNGE_CHAIN_TICK = 20;
 
-    private static final int PLUNGE_WINDUP_TICKS = 12;
+    private static final int PLUNGE_WINDUP_TICKS = 11;
     public static final int PLUNGE_RECOVERY_TICKS = 34;
     private static final int PLUNGE_TIMEOUT_TICKS = 100;
-
-    private boolean plungeLandingHit;
-    private Vec3 plungeLandingPosition;
 
     private enum State {
         IDLE,
@@ -55,289 +52,10 @@ public final class GreatswordCombatController {
 
     private int lastProcessedTick = Integer.MIN_VALUE;
 
+    private boolean plungeLandingHit;
+    private Vec3 plungeLandingPosition;
+
     private ItemStack weapon;
-
-    public void tick(ServerPlayer player) {
-        if (state == State.IDLE)
-            return;
-        if (lastProcessedTick == player.tickCount)
-            return;
-
-        lastProcessedTick = player.tickCount;
-
-        if (state == State.PLUNGE_WINDUP || state == State.PLUNGE || state == State.PLUNGE_RECOVERY) {
-            tickPlunge(player);
-            return;
-        }
-
-        if (!cancelled && (!GreatswordCombat.canAttack(player) || player.getMainHandItem() != weapon)) {
-            cancelled = true;
-            attackQueued = false;
-
-            sendPhase(player, CombatStatePayload.Phase.IDLE);
-        }
-
-        int elapsed = player.tickCount - startTick;
-        updateRotationAnchor(player, elapsed);
-
-        if (state == State.ATTACK) {
-            if (!cancelled && !swingSoundPlayed && elapsed >= attack.getSwingSoundTick()) {
-                swingSoundPlayed = true;
-                GreatswordSounds.SWING.play(player);
-            }
-
-            if (!hitExecuted && elapsed >= attack.hitTick) {
-                hitExecuted = true;
-                if (!cancelled) {
-                    int hitCount = GreatswordHitbox.attack(player, attack, getAttackAim(player));
-                    if (hitCount > 0)
-                        onSuccessfulHit(player, hitCount);
-                }
-            }
-
-            if (!cancelled && attack == GreatswordAttack.SECOND && attackQueued) {
-                if (player.onGround()) {
-                    attackQueued = false;
-                } else if (elapsed >= AERIAL_CHAIN_START_TICK) {
-                    attackQueued = false;
-                    if (AerialMotion.start(player)) {
-                        startAttack(player, GreatswordAttack.AERIAL);
-                        return;
-                    }
-                }
-            }
-
-            if (!cancelled && attack == GreatswordAttack.AERIAL && attackQueued && elapsed >= PLUNGE_CHAIN_TICK) {
-                attackQueued = false;
-                if (tryStartPlunge(player))
-                    return;
-            }
-
-            if (elapsed >= attack.durationTicks) {
-                if (attack == GreatswordAttack.AERIAL)
-                    finishRecovery(player);
-                else if (player.onGround() && attackQueued && attack == GreatswordAttack.FIRST && !cancelled)
-                    startAttack(player, GreatswordAttack.SECOND);
-                else
-                    startRecovery(player);
-            }
-
-            return;
-        }
-
-        if (state == State.RECOVERY && elapsed >= attack.recoveryTicks)
-            finishRecovery(player);
-    }
-
-    void discardPlunge() {
-        if (plungeMotion == null)
-            return;
-
-        plungeMotion.releaseAll();
-        plungeMotion = null;
-    }
-
-    private void tickPlunge(ServerPlayer player) {
-        if (!canContinuePlunge(player)) {
-            finishRecovery(player);
-            return;
-        }
-
-        int elapsed = player.tickCount - startTick;
-
-        if (state == State.PLUNGE_RECOVERY) {
-            if (elapsed >= PLUNGE_RECOVERY_TICKS)
-                finishRecovery(player);
-
-            return;
-        }
-
-        if (!isValidPlungeEnvironment(player)) {
-            finishRecovery(player);
-            return;
-        }
-
-        if (state == State.PLUNGE_WINDUP) {
-            if (player.onGround()) {
-                finishRecovery(player);
-                return;
-            }
-
-            if (elapsed >= PLUNGE_WINDUP_TICKS) {
-                if (!AerialMotion.releasePlunge(player)) {
-                    finishRecovery(player);
-                    return;
-                }
-
-                plungeMotion = PlungeMotion.capture(player);
-                state = State.PLUNGE;
-                startTick = player.tickCount;
-            }
-
-            return;
-        }
-
-        if (player.onGround()) {
-            resolvePlungeLanding(player);
-            return;
-        }
-
-        if (elapsed >= PLUNGE_TIMEOUT_TICKS) {
-            finishRecovery(player);
-            return;
-        }
-
-        if (plungeMotion != null)
-            plungeMotion.tick(player);
-    }
-
-    private boolean canContinuePlunge(ServerPlayer player) {
-        return GreatswordCombat.canAttack(player)
-                && player.getMainHandItem() == weapon
-                && GreatswordEnchantments.hasPlungeAttack(player);
-    }
-
-    private static boolean isValidPlungeEnvironment(ServerPlayer player) {
-        return !player.isInWater()
-                && !player.isInLava()
-                && !player.isPassenger()
-                && !player.isFallFlying()
-                && !player.onClimbable()
-                && !player.getAbilities().flying
-                && !player.isNoGravity();
-    }
-
-    private boolean resolvePlungeLanding(ServerPlayer player) {
-        if (state != State.PLUNGE || plungeMotion == null)
-            return false;
-        if (!canContinuePlunge(player) || !isValidPlungeEnvironment(player))
-            return false;
-
-        state = State.PLUNGE_RECOVERY;
-        startTick = player.tickCount;
-
-        int hitCount = plungeMotion.beginImpact(player);
-        plungeLandingHit = hitCount > 0;
-        plungeLandingPosition = player.position();
-
-        GreatswordSounds.playPlungeImpact(player, plungeMotion.getFallDistance());
-        GreatswordImpactEffects.spawnPlungeImpact(player);
-
-        discardPlunge();
-        sendPhase(player, CombatStatePayload.Phase.PLUNGE_RECOVERY);
-
-        return plungeLandingHit;
-    }
-
-    public boolean tryNegatePlungeFall(ServerPlayer player) {
-        if (state == State.PLUNGE)
-            resolvePlungeLanding(player);
-
-        if (state != State.PLUNGE_RECOVERY || !plungeLandingHit || plungeLandingPosition == null)
-            return false;
-
-        int elapsed = player.tickCount - startTick;
-        if (elapsed > 1 || player.position().distanceToSqr(plungeLandingPosition) > 0.25)
-            return false;
-
-        plungeLandingHit = false;
-        plungeLandingPosition = null;
-
-        return true;
-    }
-
-    private boolean tryStartPlunge(ServerPlayer player) {
-        if (!AerialMotion.tryPreparePlunge(player))
-            return false;
-
-        state = State.PLUNGE_WINDUP;
-        startTick = player.tickCount;
-        attackQueued = false;
-        rotationAnchor = null;
-        plungeLandingHit = false;
-        plungeLandingPosition = null;
-
-        sendPhase(player, CombatStatePayload.Phase.PLUNGE);
-
-        return true;
-    }
-
-    private boolean canChainAerial(ServerPlayer player) {
-        return state == State.RECOVERY
-                && attack == GreatswordAttack.SECOND
-                && !cancelled
-                && !player.onGround()
-                && player.getMainHandItem() == weapon
-                && GreatswordEnchantments.hasAerialAttack(player)
-                && player.tickCount - startTick < AERIAL_CHAIN_TICKS;
-    }
-
-    public boolean canCancelRecovery(ServerPlayer player) {
-        if (state != State.RECOVERY || cancelled || attack == null)
-            return false;
-
-        if (player.getMainHandItem() != weapon)
-            return false;
-
-        int elapsed = player.tickCount - startTick;
-        int remaining = attack.recoveryTicks - elapsed;
-
-        return remaining <= RECOVERY_CANCEL_TICKS;
-    }
-
-    private GreatswordAim getAttackAim(ServerPlayer player) {
-        if (rotationAnchor == null)
-            return new GreatswordAim(player.getYRot(), player.getXRot());
-
-        return rotationAnchor.clamp(player.getYRot(), player.getXRot());
-    }
-
-    private void updateRotationAnchor(ServerPlayer player, int elapsed) {
-        if (cancelled || state != State.ATTACK || !attack.isSwinging(elapsed)) {
-            rotationAnchor = null;
-            return;
-        }
-
-        if (rotationAnchor == null)
-            rotationAnchor = new GreatswordAim(player.getYRot(), player.getXRot());
-    }
-
-    public double getMovementMultiplier(ServerPlayer player) {
-        if (state == State.PLUNGE_WINDUP || state == State.PLUNGE)
-            return 0.2;
-        if (state == State.PLUNGE_RECOVERY)
-            return 0.5;
-        if (state == State.IDLE || cancelled || attack == null || attack == GreatswordAttack.AERIAL)
-            return 1.0;
-
-        int elapsed = Math.max(0, player.tickCount - startTick);
-        return switch (state) {
-            case ATTACK -> {
-                if (elapsed < attack.getSwingStartTick())
-                    yield WINDUP_MOVEMENT;
-                if (attack.isSwinging(elapsed))
-                    yield SWING_MOVEMENT;
-
-                yield FOLLOW_THROUGH_MOVEMENT;
-            }
-
-            case RECOVERY -> elapsed < attack.recoveryTicks / 2 ? RECOVERY_MOVEMENT : 1.0;
-            case PLUNGE_WINDUP, PLUNGE -> 0.2;
-            case PLUNGE_RECOVERY -> 0.5;
-            case IDLE -> 1.0;
-        };
-    }
-
-    private void onSuccessfulHit(ServerPlayer player, int hitCount) {
-        int attackIndex = switch (attack) {
-            case FIRST -> 1;
-            case SECOND -> 2;
-            case AERIAL -> HitFeedbackPayload.AERIAL;
-        };
-
-        GreatswordSounds.playImpact(player, attack);
-        PacketDistributor.sendToPlayer(player, new HitFeedbackPayload(attackIndex, hitCount));
-    }
 
     public void requestAttack(ServerPlayer player) {
         if (!GreatswordCombat.canAttack(player))
@@ -373,37 +91,90 @@ public final class GreatswordCombatController {
         }
     }
 
-    public boolean tryCancelRecovery(ServerPlayer player) {
-        if (!canCancelRecovery(player))
-            return false;
+    public void tick(ServerPlayer player) {
+        if (state == State.IDLE)
+            return;
+        if (lastProcessedTick == player.tickCount)
+            return;
 
-        finishRecovery(player);
-        return true;
+        lastProcessedTick = player.tickCount;
+
+        if (state == State.PLUNGE_WINDUP || state == State.PLUNGE || state == State.PLUNGE_RECOVERY) {
+            tickPlunge(player);
+            return;
+        }
+
+        if (!cancelled && (!GreatswordCombat.canAttack(player) || player.getMainHandItem() != weapon)) {
+            cancelled = true;
+            attackQueued = false;
+
+            sendPhase(player, CombatStatePayload.Phase.IDLE);
+        }
+
+        int elapsed = player.tickCount - startTick;
+        updateRotationAnchor(player, elapsed);
+
+        if (state == State.ATTACK) {
+            tickAttack(player, elapsed);
+            return;
+        }
+
+        if (state == State.RECOVERY && elapsed >= attack.recoveryTicks)
+            finishRecovery(player);
     }
 
-    private void finishRecovery(ServerPlayer player) {
-        AerialMotion.cancelPlungePreparation(player);
-        discardPlunge();
+    private void tickAttack(ServerPlayer player, int elapsed) {
+        if (!cancelled && !swingSoundPlayed && elapsed >= attack.getSwingSoundTick()) {
+            swingSoundPlayed = true;
+            GreatswordSounds.SWING.play(player);
+        }
 
-        plungeMotion = null;
+        if (!hitExecuted && elapsed >= attack.hitTick) {
+            hitExecuted = true;
+            if (!cancelled) {
+                int hitCount = GreatswordHitbox.attack(player, attack, getAttackAim(player));
+                if (hitCount > 0)
+                    onSuccessfulHit(player, hitCount);
+            }
+        }
 
-        state = State.IDLE;
-        attack = null;
-        weapon = null;
-        rotationAnchor = null;
+        if (!cancelled && attack == GreatswordAttack.SECOND && attackQueued) {
+            if (player.onGround()) {
+                attackQueued = false;
+            } else if (elapsed >= AERIAL_CHAIN_START_TICK) {
+                attackQueued = false;
+                if (AerialMotion.start(player)) {
+                    startAttack(player, GreatswordAttack.AERIAL);
+                    return;
+                }
+            }
+        }
 
-        attackQueued = false;
-        hitExecuted = false;
-        cancelled = false;
-        swingSoundPlayed = false;
-        plungeLandingHit = false;
-        plungeLandingPosition = null;
+        if (!cancelled && attack == GreatswordAttack.AERIAL && attackQueued && elapsed >= PLUNGE_CHAIN_TICK) {
+            attackQueued = false;
+            if (tryStartPlunge(player))
+                return;
+        }
 
-        sendPhase(player, CombatStatePayload.Phase.IDLE);
+        if (elapsed < attack.durationTicks)
+            return;
+
+        if (attack == GreatswordAttack.AERIAL)
+            finishRecovery(player);
+        else if (player.onGround() && attackQueued && attack == GreatswordAttack.FIRST && !cancelled)
+            startAttack(player, GreatswordAttack.SECOND);
+        else
+            startRecovery(player);
     }
 
-    private void sendPhase(ServerPlayer player, CombatStatePayload.Phase phase) {
-        PacketDistributor.sendToPlayer(player, new CombatStatePayload(phase));
+    private void startReadyAttack(ServerPlayer player) {
+        if (player.onGround() || !GreatswordEnchantments.hasAerialAttack(player)) {
+            startAttack(player, GreatswordAttack.FIRST);
+            return;
+        }
+
+        if (AerialMotion.start(player))
+            startAttack(player, GreatswordAttack.AERIAL);
     }
 
     private void startAttack(ServerPlayer player, GreatswordAttack attack) {
@@ -425,16 +196,6 @@ public final class GreatswordCombatController {
         });
     }
 
-    private void startReadyAttack(ServerPlayer player) {
-        if (player.onGround() || !GreatswordEnchantments.hasAerialAttack(player)) {
-            startAttack(player, GreatswordAttack.FIRST);
-            return;
-        }
-
-        if (AerialMotion.start(player))
-            startAttack(player, GreatswordAttack.AERIAL);
-    }
-
     private void startRecovery(ServerPlayer player) {
         state = State.RECOVERY;
         startTick = player.tickCount;
@@ -443,6 +204,240 @@ public final class GreatswordCombatController {
 
         if (!cancelled)
             sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.RECOVERY_01 : CombatStatePayload.Phase.RECOVERY_02);
+    }
+
+    private boolean canChainAerial(ServerPlayer player) {
+        return state == State.RECOVERY
+                && attack == GreatswordAttack.SECOND
+                && !cancelled
+                && !player.onGround()
+                && player.getMainHandItem() == weapon
+                && GreatswordEnchantments.hasAerialAttack(player)
+                && player.tickCount - startTick < AERIAL_CHAIN_TICKS;
+    }
+
+    public boolean canCancelRecovery(ServerPlayer player) {
+        if (state != State.RECOVERY || cancelled || attack == null)
+            return false;
+
+        if (player.getMainHandItem() != weapon)
+            return false;
+
+        int elapsed = player.tickCount - startTick;
+        int remaining = attack.recoveryTicks - elapsed;
+
+        return remaining <= RECOVERY_CANCEL_TICKS;
+    }
+
+    public boolean tryCancelRecovery(ServerPlayer player) {
+        if (!canCancelRecovery(player))
+            return false;
+
+        finishRecovery(player);
+        return true;
+    }
+
+    private void finishRecovery(ServerPlayer player) {
+        AerialMotion.cancelPlungePreparation(player);
+        discardPlunge();
+
+        state = State.IDLE;
+        attack = null;
+        weapon = null;
+        rotationAnchor = null;
+
+        attackQueued = false;
+        hitExecuted = false;
+        cancelled = false;
+        swingSoundPlayed = false;
+        plungeLandingHit = false;
+        plungeLandingPosition = null;
+
+        sendPhase(player, CombatStatePayload.Phase.IDLE);
+    }
+
+    private boolean tryStartPlunge(ServerPlayer player) {
+        if (!AerialMotion.tryPreparePlunge(player))
+            return false;
+
+        state = State.PLUNGE_WINDUP;
+        startTick = player.tickCount;
+        attackQueued = false;
+        rotationAnchor = null;
+        plungeLandingHit = false;
+        plungeLandingPosition = null;
+
+        sendPhase(player, CombatStatePayload.Phase.PLUNGE);
+
+        return true;
+    }
+
+    private void tickPlunge(ServerPlayer player) {
+        if (!canContinuePlunge(player)) {
+            finishRecovery(player);
+            return;
+        }
+
+        int elapsed = player.tickCount - startTick;
+
+        if (state == State.PLUNGE_RECOVERY) {
+            if (elapsed >= PLUNGE_RECOVERY_TICKS)
+                finishRecovery(player);
+
+            return;
+        }
+
+        if (!isValidPlungeEnvironment(player)) {
+            finishRecovery(player);
+            return;
+        }
+
+        if (state == State.PLUNGE_WINDUP) {
+            if (player.onGround()) {
+                finishRecovery(player);
+                return;
+            }
+
+            if (elapsed < PLUNGE_WINDUP_TICKS)
+                return;
+            if (!AerialMotion.releasePlunge(player)) {
+                finishRecovery(player);
+                return;
+            }
+
+            plungeMotion = PlungeMotion.capture(player);
+            state = State.PLUNGE;
+            startTick = player.tickCount;
+            return;
+        }
+
+        if (player.onGround()) {
+            resolvePlungeLanding(player);
+            return;
+        }
+
+        if (elapsed >= PLUNGE_TIMEOUT_TICKS) {
+            finishRecovery(player);
+            return;
+        }
+
+        if (plungeMotion != null)
+            plungeMotion.tick(player);
+    }
+
+    private void resolvePlungeLanding(ServerPlayer player) {
+        if (state != State.PLUNGE || plungeMotion == null)
+            return;
+        if (!canContinuePlunge(player) || !isValidPlungeEnvironment(player))
+            return;
+
+        state = State.PLUNGE_RECOVERY;
+        startTick = player.tickCount;
+
+        int hitCount = plungeMotion.beginImpact(player);
+        plungeLandingHit = hitCount > 0;
+        plungeLandingPosition = player.position();
+
+        GreatswordSounds.playPlungeImpact(player, plungeMotion.getFallDistance());
+        GreatswordImpactEffects.spawnPlungeImpact(player);
+
+        discardPlunge();
+        sendPhase(player, CombatStatePayload.Phase.PLUNGE_RECOVERY);
+    }
+
+    public boolean tryNegatePlungeFall(ServerPlayer player) {
+        if (state == State.PLUNGE)
+            resolvePlungeLanding(player);
+
+        if (state != State.PLUNGE_RECOVERY || !plungeLandingHit || plungeLandingPosition == null)
+            return false;
+
+        int elapsed = player.tickCount - startTick;
+        if (elapsed > 1 || player.position().distanceToSqr(plungeLandingPosition) > 0.25)
+            return false;
+
+        plungeLandingHit = false;
+        plungeLandingPosition = null;
+
+        return true;
+    }
+
+    void discardPlunge() {
+        if (plungeMotion == null)
+            return;
+
+        plungeMotion.releaseAll();
+        plungeMotion = null;
+    }
+
+    private boolean canContinuePlunge(ServerPlayer player) {
+        return GreatswordCombat.canAttack(player)
+                && player.getMainHandItem() == weapon
+                && GreatswordEnchantments.hasPlungeAttack(player);
+    }
+
+    private static boolean isValidPlungeEnvironment(ServerPlayer player) {
+        return !player.isInWater()
+                && !player.isInLava()
+                && !player.isPassenger()
+                && !player.isFallFlying()
+                && !player.onClimbable()
+                && !player.getAbilities().flying
+                && !player.isNoGravity();
+    }
+
+    private void updateRotationAnchor(ServerPlayer player, int elapsed) {
+        if (cancelled || state != State.ATTACK || !attack.isSwinging(elapsed)) {
+            rotationAnchor = null;
+            return;
+        }
+
+        if (rotationAnchor == null)
+            rotationAnchor = new GreatswordAim(player.getYRot(), player.getXRot());
+    }
+
+    private GreatswordAim getAttackAim(ServerPlayer player) {
+        if (rotationAnchor == null)
+            return new GreatswordAim(player.getYRot(), player.getXRot());
+
+        return rotationAnchor.clamp(player.getYRot(), player.getXRot());
+    }
+
+    public double getMovementMultiplier(ServerPlayer player) {
+        return switch (state) {
+            case IDLE -> 1.0;
+            case PLUNGE_WINDUP, PLUNGE -> 0.2;
+            case PLUNGE_RECOVERY -> 0.5;
+            case ATTACK, RECOVERY -> {
+                if (cancelled || attack == null || attack == GreatswordAttack.AERIAL)
+                    yield 1.0;
+
+                int elapsed = Math.max(0, player.tickCount - startTick);
+                if (state == State.RECOVERY)
+                    yield elapsed < attack.recoveryTicks / 2 ? RECOVERY_MOVEMENT : 1.0;
+                if (elapsed < attack.getSwingStartTick())
+                    yield WINDUP_MOVEMENT;
+                if (attack.isSwinging(elapsed))
+                    yield SWING_MOVEMENT;
+
+                yield FOLLOW_THROUGH_MOVEMENT;
+            }
+        };
+    }
+
+    private void onSuccessfulHit(ServerPlayer player, int hitCount) {
+        int attackIndex = switch (attack) {
+            case FIRST -> 1;
+            case SECOND -> 2;
+            case AERIAL -> HitFeedbackPayload.AERIAL;
+        };
+
+        GreatswordSounds.playImpact(player, attack);
+        PacketDistributor.sendToPlayer(player, new HitFeedbackPayload(attackIndex, hitCount));
+    }
+
+    private void sendPhase(ServerPlayer player, CombatStatePayload.Phase phase) {
+        PacketDistributor.sendToPlayer(player, new CombatStatePayload(phase));
     }
 
     public boolean isIdle() {

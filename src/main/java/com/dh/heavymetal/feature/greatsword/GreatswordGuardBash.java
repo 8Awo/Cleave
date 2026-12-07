@@ -32,6 +32,8 @@ public final class GreatswordGuardBash {
 
     private static final Map<ServerPlayer, BashState> ACTIVE = new HashMap<>();
 
+    private static final Map<ServerPlayer, Long> COOLDOWNS = new HashMap<>();
+
     private static final class BashState {
         final int startTick;
         final ItemStack weapon;
@@ -42,39 +44,6 @@ public final class GreatswordGuardBash {
             startTick = player.tickCount;
             weapon = player.getMainHandItem();
         }
-    }
-
-    private static final Map<ServerPlayer, Long> COOLDOWNS = new HashMap<>();
-
-    private static boolean isGuarding(ServerPlayer player) {
-        return player.isAlive()
-                && !player.isSpectator()
-                && !player.isSleeping()
-                && GreatswordTwoHanded.canUse(player)
-                && player.isBlocking()
-                && player.getUsedItemHand() == InteractionHand.MAIN_HAND
-                && GreatswordTwoHanded.isGreatsword(player.getUseItem());
-    }
-
-    public static boolean canBash(ServerPlayer player) {
-        if (!isGuarding(player) || isActive(player))
-            return false;
-
-        long now = player.level().getGameTime();
-        return now >= COOLDOWNS.getOrDefault(player, 0L);
-    }
-
-    public static boolean isActive(ServerPlayer player) {
-        return ACTIVE.containsKey(player);
-    }
-
-    private static boolean isValidTarget(ServerPlayer player, Mob target, Vec3 forward) {
-        if (!target.isAlive() || !target.isAttackable() || player.isAlliedTo(target))
-            return false;
-        if (!intersectsSector(player.position(), forward, target.getBoundingBox()))
-            return false;
-
-        return player.hasLineOfSight(target);
     }
 
     public static void execute(ServerPlayer player) {
@@ -106,6 +75,33 @@ public final class GreatswordGuardBash {
 
         if (elapsed >= DURATION_TICKS)
             finish(player);
+    }
+
+    public static void clear(ServerPlayer player) {
+        ACTIVE.remove(player);
+        COOLDOWNS.remove(player);
+    }
+
+    public static boolean canBash(ServerPlayer player) {
+        if (!isGuarding(player) || isActive(player))
+            return false;
+
+        long now = player.level().getGameTime();
+        return now >= COOLDOWNS.getOrDefault(player, 0L);
+    }
+
+    public static boolean isActive(ServerPlayer player) {
+        return ACTIVE.containsKey(player);
+    }
+
+    private static boolean isGuarding(ServerPlayer player) {
+        return player.isAlive()
+                && !player.isSpectator()
+                && !player.isSleeping()
+                && GreatswordTwoHanded.canUse(player)
+                && player.isBlocking()
+                && player.getUsedItemHand() == InteractionHand.MAIN_HAND
+                && GreatswordTwoHanded.isGreatsword(player.getUseItem());
     }
 
     private static void finish(ServerPlayer player) {
@@ -140,6 +136,40 @@ public final class GreatswordGuardBash {
         }
     }
 
+    private static boolean isValidTarget(ServerPlayer player, Mob target, Vec3 forward) {
+        if (!target.isAlive() || !target.isAttackable() || player.isAlliedTo(target))
+            return false;
+        if (!intersectsSector(player.position(), forward, target.getBoundingBox()))
+            return false;
+
+        return player.hasLineOfSight(target);
+    }
+
+    private static boolean intersectsSector(Vec3 origin, Vec3 forward, AABB bounds) {
+        Vec3 closest = getClosestPoint(origin, bounds);
+        Vec3 offset = closest.subtract(origin);
+
+        double distanceSqr = offset.lengthSqr();
+        if (distanceSqr > RANGE * RANGE)
+            return false;
+        if (distanceSqr < 0.000001)
+            return true;
+        if (forward.dot(offset.normalize()) >= MIN_DOT)
+            return true;
+
+        double sin = Math.sin(Math.toRadians(HALF_ANGLE));
+        double cos = MIN_DOT;
+
+        Vec3 left = new Vec3(forward.x * cos - forward.z * sin, 0.0, forward.x * sin + forward.z * cos);
+        Vec3 right = new Vec3(forward.x * cos + forward.z * sin, 0.0, -forward.x * sin + forward.z * cos);
+        Vec3 start = new Vec3(origin.x, bounds.getCenter().y, origin.z);
+        return bounds.clip(start, start.add(left.scale(RANGE))).isPresent() || bounds.clip(start, start.add(right.scale(RANGE))).isPresent();
+    }
+
+    private static Vec3 getClosestPoint(Vec3 origin, AABB bounds) {
+        return new Vec3(Math.clamp(origin.x, bounds.minX, bounds.maxX), origin.y, Math.clamp(origin.z, bounds.minZ, bounds.maxZ));
+    }
+
     private static boolean applyKnockback(Mob target, Vec3 direction) {
         LivingKnockBackEvent event = CommonHooks.onLivingKnockBack(target, (float) KNOCKBACK, direction.x, direction.z);
         if (event.isCanceled())
@@ -169,35 +199,5 @@ public final class GreatswordGuardBash {
         target.hurtMarked = true;
 
         return true;
-    }
-
-    public static void clear(ServerPlayer player) {
-        ACTIVE.remove(player);
-        COOLDOWNS.remove(player);
-    }
-
-    private static boolean intersectsSector(Vec3 origin, Vec3 forward, AABB bounds) {
-        Vec3 closest = getClosestPoint(origin, bounds);
-        Vec3 offset = closest.subtract(origin);
-
-        double distanceSqr = offset.lengthSqr();
-        if (distanceSqr > RANGE * RANGE)
-            return false;
-        if (distanceSqr < 0.000001)
-            return true;
-        if (forward.dot(offset.normalize()) >= MIN_DOT)
-            return true;
-
-        double sin = Math.sin(Math.toRadians(HALF_ANGLE));
-        double cos = MIN_DOT;
-
-        Vec3 left = new Vec3(forward.x * cos - forward.z * sin, 0.0, forward.x * sin + forward.z * cos);
-        Vec3 right = new Vec3(forward.x * cos + forward.z * sin, 0.0, -forward.x * sin + forward.z * cos);
-        Vec3 start = new Vec3(origin.x, bounds.getCenter().y, origin.z);
-        return bounds.clip(start, start.add(left.scale(RANGE))).isPresent() || bounds.clip(start, start.add(right.scale(RANGE))).isPresent();
-    }
-
-    private static Vec3 getClosestPoint(Vec3 origin, AABB bounds) {
-        return new Vec3(Math.clamp(origin.x, bounds.minX, bounds.maxX), origin.y, Math.clamp(origin.z, bounds.minZ, bounds.maxZ));
     }
 }

@@ -42,15 +42,15 @@ public final class GuardImpact {
         );
     }
 
-    private float randomRange(float min, float max) {
-        return min + random.nextFloat() * (max - min);
-    }
-
     public void reset() {
         x.reset();
         y.reset();
         z.reset();
         pitch.reset();
         roll.reset();
+    }
+
+    private float randomRange(float min, float max) {
+        return min + random.nextFloat() * (max - min);
     }
 }

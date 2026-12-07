@@ -34,13 +34,13 @@ public final class DampedSpring {
         anchorTime = now;
     }
 
-    private double elapsed(long now) {
-        return Math.max(0.0, (now - anchorTime) * 1.0E-9);
-    }
-
     public void reset() {
         position = 0.0;
         velocity = 0.0;
         anchorTime = System.nanoTime();
+    }
+
+    private double elapsed(long now) {
+        return Math.max(0.0, (now - anchorTime) * 1.0E-9);
     }
 }

@@ -10,15 +10,6 @@ import java.util.Map;
 public final class GreatswordCombat {
     private static final Map<ServerPlayer, GreatswordCombatController> CONTROLLERS = new HashMap<>();
 
-    public static boolean canAttack(ServerPlayer player) {
-        return player.isAlive()
-                && !player.isSpectator()
-                && !player.isSleeping()
-                && !player.isUsingItem()
-                && !GreatswordGuardBash.isActive(player)
-                && GreatswordTwoHanded.canUse(player);
-    }
-
     public static void requestAttack(ServerPlayer player) {
         if (!canAttack(player))
             return;
@@ -46,6 +37,24 @@ public final class GreatswordCombat {
         GreatswordMovement.apply(player, controller.getMovementMultiplier(player));
     }
 
+    public static boolean tryStartGuard(ServerPlayer player) {
+        if (!canAttack(player))
+            return false;
+
+        GreatswordCombatController controller = CONTROLLERS.get(player);
+        if (controller == null)
+            return true;
+
+        controller.tick(player);
+        if (!controller.isIdle() && !controller.tryCancelRecovery(player))
+            return false;
+
+        CONTROLLERS.remove(player);
+        GreatswordMovement.clear(player);
+
+        return true;
+    }
+
     public static boolean tryNegatePlungeFall(ServerPlayer player) {
         GreatswordCombatController controller = CONTROLLERS.get(player);
         return controller != null && controller.tryNegatePlungeFall(player);
@@ -64,21 +73,12 @@ public final class GreatswordCombat {
         }
     }
 
-    public static boolean tryStartGuard(ServerPlayer player) {
-        if (!canAttack(player))
-            return false;
-
-        GreatswordCombatController controller = CONTROLLERS.get(player);
-        if (controller == null)
-            return true;
-
-        controller.tick(player);
-        if (!controller.isIdle() && !controller.tryCancelRecovery(player))
-            return false;
-
-        CONTROLLERS.remove(player);
-        GreatswordMovement.clear(player);
-
-        return true;
+    public static boolean canAttack(ServerPlayer player) {
+        return player.isAlive()
+                && !player.isSpectator()
+                && !player.isSleeping()
+                && !player.isUsingItem()
+                && !GreatswordGuardBash.isActive(player)
+                && GreatswordTwoHanded.canUse(player);
     }
 }
