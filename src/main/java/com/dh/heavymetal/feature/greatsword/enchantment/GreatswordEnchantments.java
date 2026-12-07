@@ -24,4 +24,8 @@ public final class GreatswordEnchantments {
     public static boolean hasPlungeAttack(Player player) {
         return getWindBurstLevel(player) >= 2;
     }
+
+    public static boolean hasRisingAttack(Player player) {
+        return getWindBurstLevel(player) >= 3;
+    }
 }

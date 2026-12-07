@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class GreatswordGuardBash {
-    private static final double RANGE = 3.0;
+    private static final double RANGE = 2.5;
     private static final double HALF_ANGLE = 45.0;
     private static final double MIN_DOT = Math.cos(Math.toRadians(HALF_ANGLE));
 

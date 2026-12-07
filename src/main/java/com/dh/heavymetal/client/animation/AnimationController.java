@@ -49,7 +49,8 @@ public final class AnimationController {
         GUARD_ENTER,
         GUARD,
         GUARD_EXIT,
-        GUARD_BASH
+        GUARD_BASH,
+        PLUNGE
     }
 
     private final ViewmodelAnimation.Clips clips;
@@ -105,6 +106,7 @@ public final class AnimationController {
             case GUARD -> clips.guard();
             case GUARD_EXIT -> clips.guardExit();
             case GUARD_BASH -> clips.guardBash();
+            case PLUNGE -> clips.plungeEnter();
             case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
     }
@@ -235,7 +237,7 @@ public final class AnimationController {
         desiredLocomotion = desired;
         updateReturnBlend(nowTick);
 
-        if (state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH)
+        if (state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH || state == State.PLUNGE)
             return;
         if (updateGuard(nowTick, guarding, desired))
             return;
@@ -327,13 +329,14 @@ public final class AnimationController {
                 if (state == State.GUARD_BASH) {
                     State next = guarding ? State.GUARD : State.GUARD_EXIT;
                     transitionTo(next, nowTick, GUARD_BASH_EXIT_BLEND_TICKS);
-                } else if (state == State.ATTACK || state == State.RECOVERY) {
+                } else if (state == State.ATTACK || state == State.RECOVERY || state == State.PLUNGE) {
                     attackIndex = 0;
                     transitionTo(desiredLocomotion, nowTick, RECOVERY_EXIT_BLEND_TICKS);
                 }
             }
 
             case GUARD_BASH -> transitionTo(State.GUARD_BASH, nowTick, GUARD_BASH_ENTER_BLEND_TICKS);
+            case PLUNGE -> transitionTo(State.PLUNGE, nowTick, 2.0);
         }
 
         if (phase != Phase.IDLE && elapsedTicks > 0) {

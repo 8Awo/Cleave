@@ -2,7 +2,7 @@ package com.dh.heavymetal.feature.greatsword;
 
 public enum GreatswordAttack {
     FIRST(28, 16, 23, 3.5, 1.0f, 1.4f, -70.0f, -0.0f),
-    SECOND(20, 17, 30, 3.5, 1.0f, 1.2f, 70.0f, 0.0f),
+    SECOND(28, 17, 23, 3.5, 1.0f, 1.2f, 70.0f, 0.0f),
     AERIAL(30, 11, 0, 3.5, 0.7F, 0.5F, 50.0F, 0.0F);
 
     public final int durationTicks;

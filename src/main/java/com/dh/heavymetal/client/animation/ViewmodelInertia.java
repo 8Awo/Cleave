@@ -8,11 +8,12 @@ public final class ViewmodelInertia {
     private static final float REFERENCE_SPEED = 4.3F;
     private static final float VERTICAL_STRENGTH = 0.009F;
     private static final float MAX_VERTICAL_OFFSET = 0.085F;
-    private static final float LANDING_STRENGTH = 0.20F;
+    private static final float LANDING_STRENGTH = 0.2F;
     private static final float MAX_LANDING_SPEED = 12.0F;
 
-    private static final float CROUCH_GUARD_ROLL = 15.0F;
-    private static final float CROUCH_GUARD_PITCH = 5.0F;
+    private static final float CROUCH_GUARD_ROLL = -4.0F;
+    private static final float CROUCH_GUARD_PITCH = 4.0F;
+    private static final float CROUCH_GUARD_VERTICAL_OFFSET = -0.04F;
 
     private final Spring crouchGuard = new Spring(90.0F, 18.0F);
     private final Spring vertical = new Spring(100.0F, 15.0F);
@@ -53,7 +54,7 @@ public final class ViewmodelInertia {
     }
 
     public float getVerticalOffset(float partialTick) {
-        return vertical.sample(partialTick);
+        return vertical.sample(partialTick) + crouchGuard.sample(partialTick) * CROUCH_GUARD_VERTICAL_OFFSET;
     }
 
     public void reset() {
