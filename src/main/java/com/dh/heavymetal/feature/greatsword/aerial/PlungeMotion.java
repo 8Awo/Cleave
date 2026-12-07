@@ -1,5 +1,6 @@
 package com.dh.heavymetal.feature.greatsword.aerial;
 
+import com.dh.heavymetal.feature.greatsword.GreatswordImpactEffects;
 import com.dh.heavymetal.network.DebugHitboxPayload;
 import com.dh.heavymetal.util.OrientedBoundingBox;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,6 +32,13 @@ public final class PlungeMotion {
     private static final double MAX_PULL_SPEED = 0.45;
     private static final double PULL_DEAD_ZONE = 0.15;
 
+    private static final double DAMAGE_PER_BLOCK = 0.15;
+    private static final double MAX_DAMAGE_BONUS = 1.5;
+    private static final double MAX_IMPACT_DISTANCE = 5.0;
+
+    private final float baseDamage;
+    private Vec3 impactPosition;
+
     private final Set<UUID> capturedEntities = new HashSet<>();
     private final List<Target> targets = new ArrayList<>();
 
@@ -47,6 +55,65 @@ public final class PlungeMotion {
 
         boolean hasLanded() {
             return !Double.isNaN(landingY);
+        }
+
+        double getFallDistance() {
+            if (!hasLanded())
+                return 0.0;
+
+            return Math.max(0.0, startY - landingY);
+        }
+    }
+
+    private PlungeMotion(ServerPlayer player) {
+        baseDamage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+    }
+
+    private float calculateDamage(Target target) {
+        double distance = target.getFallDistance();
+        double bonus = Math.min(distance * DAMAGE_PER_BLOCK, MAX_DAMAGE_BONUS);
+
+        return (float) (baseDamage * (1.0 + bonus));
+    }
+
+    public void beginImpact(ServerPlayer player) {
+        if (impactPosition != null)
+            return;
+
+        impactPosition = player.position();
+        tickImpact(player);
+    }
+
+    public void tickImpact(ServerPlayer player) {
+        if (impactPosition == null)
+            return;
+
+        Iterator<Target> iterator = targets.iterator();
+        while (iterator.hasNext()) {
+            Target target = iterator.next();
+            Mob mob = target.mob;
+
+            if (!isValidTarget(player, mob)) {
+                iterator.remove();
+                continue;
+            }
+
+            if (!target.hasLanded()) {
+                if (!mob.onGround())
+                    continue;
+
+                target.landingY = mob.getY();
+            }
+
+            iterator.remove();
+            if (mob.position().distanceToSqr(impactPosition) > MAX_IMPACT_DISTANCE * MAX_IMPACT_DISTANCE)
+                continue;
+            if (!player.hasLineOfSight(mob))
+                continue;
+
+            float damage = calculateDamage(target);
+            if (mob.hurt(player.damageSources().playerAttack(player), damage))
+                GreatswordImpactEffects.spawn(player, mob.getBoundingBox());
         }
     }
 
@@ -92,7 +159,7 @@ public final class PlungeMotion {
     }
 
     public static PlungeMotion capture(ServerPlayer player) {
-        PlungeMotion motion = new PlungeMotion();
+        PlungeMotion motion = new PlungeMotion(player);
         motion.tick(player);
 
         return motion;

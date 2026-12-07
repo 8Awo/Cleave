@@ -113,6 +113,9 @@ public final class GreatswordCombatController {
 
         int elapsed = player.tickCount - startTick;
         if (state == State.PLUNGE_RECOVERY) {
+            if (plungeMotion != null)
+                plungeMotion.tickImpact(player);
+
             if (elapsed >= PLUNGE_RECOVERY_TICKS)
                 finishRecovery(player);
 
@@ -148,6 +151,9 @@ public final class GreatswordCombatController {
             plungeMotion.tick(player);
 
         if (player.onGround()) {
+            if (plungeMotion != null)
+                plungeMotion.beginImpact(player);
+
             state = State.PLUNGE_RECOVERY;
             startTick = player.tickCount;
             return;
