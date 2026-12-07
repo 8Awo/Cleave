@@ -33,8 +33,8 @@ public final class AnimationController {
     private static final double GUARD_BASH_ENTER_BLEND_TICKS = 2.0;
     private static final double GUARD_BASH_EXIT_BLEND_TICKS = 3.0;
 
-    private static final float PLUNGE_MAX_PITCH = 18.0F;
-    private static final double PLUNGE_CAMERA_BLEND_TICKS = 12.0;
+    private static final float PLUNGE_MAX_PITCH = 30.0F;
+    private static final double PLUNGE_CAMERA_BLEND_TICKS = 20.0;
 
     private static final float PLUNGE_SWAY_AMPLITUDE = 2.5F;
     private static final double PLUNGE_SWAY_FREQUENCY = 3.0;
@@ -61,7 +61,8 @@ public final class AnimationController {
         GUARD,
         GUARD_EXIT,
         GUARD_BASH,
-        PLUNGE
+        PLUNGE,
+        PLUNGE_RECOVERY
     }
 
     private final ViewmodelAnimation.Clips clips;
@@ -118,6 +119,7 @@ public final class AnimationController {
             case GUARD_EXIT -> clips.guardExit();
             case GUARD_BASH -> clips.guardBash();
             case PLUNGE -> clips.plungeEnter();
+            case PLUNGE_RECOVERY -> clips.plungeRecovery();
             case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
     }
@@ -238,6 +240,7 @@ public final class AnimationController {
         double blendTicks = switch (state) {
             case RECOVERY -> RECOVERY_TAIL_BLEND_TICKS;
             case GUARD_EXIT -> GUARD_TAIL_BLEND_TICKS;
+            case PLUNGE_RECOVERY -> 6.0;
             default -> 0.0;
         };
 
@@ -381,7 +384,7 @@ public final class AnimationController {
             case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
             case ATTACK_02 -> startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
             case AERIAL_ATTACK -> {
-                boolean chained = state == State.RECOVERY && attackIndex == 2;
+                boolean chained = (state == State.ATTACK || state == State.RECOVERY) && attackIndex == 2;
                 ViewmodelAnimation.Clip clip = chained ? clips.aerialAttackCombo() : clips.aerialAttack();
                 startAttack(3, clip, nowTick, chained ? 3.0 : 2.0);
             }
@@ -405,6 +408,7 @@ public final class AnimationController {
                 transitionTo(State.PLUNGE, nowTick, 2.0);
                 plungeStartTick = nowTick - elapsedTicks;
             }
+            case PLUNGE_RECOVERY -> transitionTo(State.PLUNGE_RECOVERY, nowTick, 2.0);
         }
 
         if (phase != Phase.IDLE && elapsedTicks > 0) {

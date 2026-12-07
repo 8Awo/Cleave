@@ -14,16 +14,12 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
 public final class PlungeMotion {
-    private static final double HITBOX_RADIUS = 1.5;
-    private static final double HITBOX_DEPTH = 2.5;
-
-    private static final double DESCENT_VELOCITY = -0.9;
-    private static final double HORIZONTAL_MULTIPLIER = 0.2;
+    private static final double DESCENT_VELOCITY = -1.2;
     private static final double MAX_KNOCKBACK_RESISTANCE = 0.8;
     private static final double MAX_HORIZONTAL_DISTANCE = 5.0;
 
-    private static final double HITBOX_WIDTH = 2.0;
-    private static final double HITBOX_LENGTH = 3.5;
+    private static final double HITBOX_WIDTH = 3.0;
+    private static final double HITBOX_LENGTH = 4.0;
     private static final double HITBOX_UP = 1.0;
     private static final double HITBOX_DOWN = 1.25;
 
@@ -37,6 +33,7 @@ public final class PlungeMotion {
     private static final double MAX_IMPACT_DISTANCE = 5.0;
 
     private final float baseDamage;
+    private final double startY;
     private Vec3 impactPosition;
 
     private final Set<UUID> capturedEntities = new HashSet<>();
@@ -67,6 +64,14 @@ public final class PlungeMotion {
 
     private PlungeMotion(ServerPlayer player) {
         baseDamage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        startY = player.getY();
+    }
+
+    public double getFallDistance() {
+        if (impactPosition == null)
+            return 0.0;
+
+        return Math.max(0.0, startY - impactPosition.y);
     }
 
     private float calculateDamage(Target target) {

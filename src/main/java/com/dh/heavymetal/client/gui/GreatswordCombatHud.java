@@ -75,8 +75,16 @@ public final class GreatswordCombatHud {
             }
 
             case PLUNGE -> 0.0F;
+            case PLUNGE_RECOVERY -> progress(elapsed, PLUNGE_RECOVERY_TICKS);
             case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);
-            case ATTACK_02 -> progress(elapsed, secondReadyTick);
+            case ATTACK_02 -> {
+                if (!player.onGround() && hasAerial) {
+                    if (aerialUnavailable)
+                        yield 0.0F;
+                    yield progress(elapsed, AERIAL_BUFFER_TICK);
+                }
+                yield progress(elapsed, secondReadyTick);
+            }
             case RECOVERY_01 -> elapsed < RECOVERY_CHAIN_TICKS ? 1.0F : progress(elapsed, GreatswordAttack.FIRST.recoveryTicks - RECOVERY_CANCEL_TICKS);
             case RECOVERY_02 -> {
                 if (aerialUnavailable)

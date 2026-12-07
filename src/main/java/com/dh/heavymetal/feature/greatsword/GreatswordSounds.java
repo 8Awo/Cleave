@@ -4,6 +4,7 @@ import com.dh.heavymetal.feature.greatsword.sound.SoundCue;
 import com.dh.heavymetal.feature.greatsword.sound.SoundLayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -62,6 +63,12 @@ public final class GreatswordSounds {
             new SoundLayer(SoundEvents.METAL_HIT, 0.25F, 0.65F, 0.04F)
     ));
 
+    public static final SoundCue PLUNGE_IMPACT = new SoundCue(List.of(
+            new SoundLayer(SoundEvents.ANVIL_LAND, 0.65F, 0.65F, 0.03F),
+            new SoundLayer(SoundEvents.IRON_GOLEM_ATTACK, 0.80F, 0.60F, 0.04F),
+            new SoundLayer(SoundEvents.METAL_HIT, 0.30F, 0.85F, 0.05F)
+    ));
+
     public static void playImpact(ServerPlayer player, GreatswordAttack attack) {
         SoundCue cue = switch (attack) {
             case FIRST, AERIAL -> FIRST_IMPACT;
@@ -81,5 +88,31 @@ public final class GreatswordSounds {
         float volume = Mth.lerp(strength, 0.55F, 1.35F);
         float pitch = Mth.lerp(strength, 1.08F, 0.80F);
         GUARD_IMPACT.play(player.serverLevel(), player.position(), SoundSource.PLAYERS, volume, pitch);
+    }
+
+    private static final double MAX_PLUNGE_SOUND_HEIGHT = 10.0;
+
+    public static void playPlungeImpact(ServerPlayer player, double fallDistance) {
+        float strength = (float) Math.sqrt(Math.clamp(fallDistance / MAX_PLUNGE_SOUND_HEIGHT, 0.0, 1.0));
+
+        ServerLevel level = player.serverLevel();
+        Vec3 position = player.position();
+
+        playPlungeLayer(level, position, SoundEvents.ANVIL_LAND,
+                Mth.lerp(strength, 0.08F, 0.25F),
+                Mth.lerp(strength, 0.70F, 0.45F));
+
+        playPlungeLayer(level, position, SoundEvents.IRON_GOLEM_ATTACK,
+                Mth.lerp(strength, 0.45F, 1.10F),
+                Mth.lerp(strength, 0.95F, 0.60F));
+
+        playPlungeLayer(level, position, SoundEvents.METAL_HIT,
+                Mth.lerp(strength, 0.25F, 0.35F),
+                Mth.lerp(strength, 1.10F, 0.90F));
+    }
+
+    private static void playPlungeLayer(ServerLevel level, Vec3 position, SoundEvent sound, float volume, float pitch) {
+        float variation = (level.getRandom().nextFloat() * 2.0F - 1.0F) * 0.025F;
+        level.playSound(null, position.x, position.y, position.z, sound, SoundSource.PLAYERS, volume, pitch + variation);
     }
 }

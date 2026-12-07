@@ -428,6 +428,9 @@ public final class HeavyMetalClient {
 
         if (controller != null)
             controller.applyCombatPhase(phase, player.tickCount, 0, isGuarding(player));
+
+        if (phase == Phase.PLUNGE_RECOVERY && controller != null)
+            CAMERA_IMPULSE.trigger(220.0F, 0.0F);
     }
 
     public static float getGuardBashProgress(LocalPlayer player, float partialTick) {

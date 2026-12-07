@@ -14,6 +14,8 @@ public final class GreatswordCombatController {
     public static final int RECOVERY_CHAIN_TICKS = 6;
     public static final int RECOVERY_CANCEL_TICKS = 10;
     public static final int AERIAL_CHAIN_TICKS = 16;
+    public static final int AERIAL_BUFFER_TICK = GreatswordAttack.SECOND.getSwingStartTick();
+    public static final int AERIAL_CHAIN_START_TICK = GreatswordAttack.SECOND.getSwingEndTick() + 1;
 
     private static final double WINDUP_MOVEMENT = 0.75;
     private static final double SWING_MOVEMENT = 0.55;
@@ -24,7 +26,7 @@ public final class GreatswordCombatController {
     public static final int PLUNGE_CHAIN_TICK = 20;
 
     private static final int PLUNGE_WINDUP_TICKS = 11;
-    private static final int PLUNGE_RECOVERY_TICKS = 24;
+    public static final int PLUNGE_RECOVERY_TICKS = 24;
     private static final int PLUNGE_TIMEOUT_TICKS = 100;
 
     private enum State {
@@ -80,6 +82,18 @@ public final class GreatswordCombatController {
                     int hitCount = GreatswordHitbox.attack(player, attack, getAttackAim(player));
                     if (hitCount > 0)
                         onSuccessfulHit(player, hitCount);
+                }
+            }
+
+            if (!cancelled && attack == GreatswordAttack.SECOND && attackQueued) {
+                if (player.onGround()) {
+                    attackQueued = false;
+                } else if (elapsed >= AERIAL_CHAIN_START_TICK) {
+                    attackQueued = false;
+                    if (AerialMotion.start(player)) {
+                        startAttack(player, GreatswordAttack.AERIAL);
+                        return;
+                    }
                 }
             }
 
@@ -151,11 +165,16 @@ public final class GreatswordCombatController {
             plungeMotion.tick(player);
 
         if (player.onGround()) {
-            if (plungeMotion != null)
-                plungeMotion.beginImpact(player);
-
             state = State.PLUNGE_RECOVERY;
             startTick = player.tickCount;
+
+            if (plungeMotion != null) {
+                plungeMotion.beginImpact(player);
+                GreatswordSounds.playPlungeImpact(player, plungeMotion.getFallDistance());
+            }
+
+            GreatswordImpactEffects.spawnPlungeImpact(player);
+
             return;
         }
 
@@ -268,12 +287,13 @@ public final class GreatswordCombatController {
             case ATTACK -> {
                 if (player.onGround() && attack == GreatswordAttack.FIRST && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
                     attackQueued = true;
+                else if (attack == GreatswordAttack.SECOND && !player.onGround() && elapsed >= AERIAL_BUFFER_TICK && GreatswordEnchantments.hasAerialAttack(player))
+                    attackQueued = true;
                 else if (attack == GreatswordAttack.AERIAL && !player.onGround() && elapsed >= PLUNGE_BUFFER_TICK && GreatswordEnchantments.hasPlungeAttack(player))
                     attackQueued = true;
             }
 
-            case PLUNGE_WINDUP, PLUNGE, PLUNGE_RECOVERY -> {
-            }
+            case PLUNGE_WINDUP, PLUNGE, PLUNGE_RECOVERY -> { }
 
             case RECOVERY -> {
                 if (canChainAerial(player)) {

@@ -1,7 +1,11 @@
 package com.dh.heavymetal.feature.greatsword;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -35,5 +39,20 @@ public final class GreatswordImpactEffects {
     public static void spawnBash(ServerPlayer player, AABB targetBox) {
         Vec3 position = calculateImpactPosition(player, targetBox);
         player.serverLevel().sendParticles(ParticleTypes.POOF, position.x, position.y, position.z, 3, 0.08, 0.08, 0.08, 0.04);
+    }
+
+    public static void spawnPlungeImpact(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+
+        Vec3 position = player.position();
+        BlockPos groundPos = player.getOnPos();
+        BlockState ground = level.getBlockState(groundPos);
+
+        if (!ground.isAir()) {
+            BlockParticleOption particle = new BlockParticleOption(ParticleTypes.BLOCK, ground);
+            level.sendParticles(particle, position.x, position.y + 0.1, position.z, 32, 0.65, 0.12, 0.65, 0.22);
+        }
+
+        level.sendParticles(ParticleTypes.POOF, position.x, position.y + 0.15, position.z, 12, 0.8, 0.08, 0.8, 0.06);
     }
 }
