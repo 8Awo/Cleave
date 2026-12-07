@@ -3,7 +3,9 @@ package com.dh.heavymetal.feature.greatsword;
 import com.dh.heavymetal.registry.ModItems;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 public final class GreatswordPickup {
     private record Context(Player player, ItemEntity entity) {}
@@ -37,5 +39,15 @@ public final class GreatswordPickup {
             return;
 
         pickup(player, target);
+    }
+
+    public static boolean addToInventory(Inventory inventory, ItemEntity entity, ItemStack stack) {
+        if (isManualPickup(inventory.player, entity) && stack.is(ModItems.GREATSWORD.get())) {
+            int selected = inventory.selected;
+            if (Inventory.isHotbarSlot(selected) && inventory.getItem(selected).isEmpty())
+                return inventory.add(selected, stack);
+        }
+
+        return inventory.add(stack);
     }
 }
