@@ -57,7 +57,7 @@ public final class HeavyMetalClient {
     private static final double MIN_LIFT_VELOCITY = 0.05;
     private static final double MAX_LIFT_VELOCITY = 0.08;
 
-    private static final int PLUNGE_LOOK_BLEND_TICKS = 12;
+    private static final int PLUNGE_LOOK_BLEND_TICKS = 16;
 
     private static float plungeStartPitch;
     private static int aerialLiftTick = LIFT_BLEND_TICKS;
@@ -80,6 +80,13 @@ public final class HeavyMetalClient {
         aerialLiftTick++;
     }
 
+    private static float samplePlungePitch(float elapsed) {
+        float alpha = Math.clamp(elapsed / PLUNGE_LOOK_BLEND_TICKS, 0.0F, 1.0F);
+        alpha = alpha * alpha * (3.0F - 2.0F * alpha);
+
+        return Mth.lerp(alpha, plungeStartPitch, 0.0F);
+    }
+
     public static boolean isPlungePitchLocked(LocalPlayer player) {
         return player != null
                 && player == combatPlayer
@@ -93,10 +100,8 @@ public final class HeavyMetalClient {
             return;
 
         float elapsed = player.tickCount - combatPhaseTick;
-        float alpha = Math.clamp(elapsed / PLUNGE_LOOK_BLEND_TICKS, 0.0F, 1.0F);
-        alpha = alpha * alpha * (3.0F - 2.0F * alpha);
-
-        player.setXRot(Mth.lerp(alpha, plungeStartPitch, 0.0F));
+        player.xRotO = samplePlungePitch(elapsed - 1.0F);
+        player.setXRot(samplePlungePitch(elapsed));
     }
 
     private static double smoothstep(double t) {
@@ -218,9 +223,16 @@ public final class HeavyMetalClient {
 
     @SubscribeEvent
     public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
-        ViewmodelAnimation.Pose pose = getCameraPose(event.getCamera(), (float) event.getPartialTick());
+        float partialTick = (float) event.getPartialTick();
+        ViewmodelAnimation.Pose pose = getCameraPose(event.getCamera(), partialTick);
         if (pose == null)
             return;
+
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (isPlungePitchLocked(player)) {
+            float elapsed = player.tickCount - combatPhaseTick - 1.0F + partialTick;
+            event.setPitch(samplePlungePitch(elapsed));
+        }
 
         CameraImpulse.Offset camera = CAMERA_IMPULSE.sample();
         GuardImpact.Offset guard = GUARD_IMPACT.sample();
@@ -398,10 +410,10 @@ public final class HeavyMetalClient {
             return;
 
         syncController(player);
-        if (phase == Phase.PLUNGE)
-            plungeStartPitch = player.getXRot();
         if (combatPhase == phase)
             return;
+        if (phase == Phase.PLUNGE)
+            plungeStartPitch = player.getXRot();
 
         rotationAnchor = null;
         combatPhase = phase;
