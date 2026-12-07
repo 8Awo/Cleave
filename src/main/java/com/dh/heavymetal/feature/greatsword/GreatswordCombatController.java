@@ -49,6 +49,11 @@ public final class GreatswordCombatController {
         if (state == State.IDLE)
             return;
 
+        if (state == State.PLUNGE || state == State.PLUNGE_RECOVERY) {
+            tickPlunge(player);
+            return;
+        }
+
         if (!cancelled && (!GreatswordCombat.canAttack(player) || player.getMainHandItem() != weapon)) {
             cancelled = true;
             attackQueued = false;
