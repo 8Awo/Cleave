@@ -307,7 +307,9 @@ public final class HeavyMetalClient {
             case IDLE, WALK, SPRINT, CROUCH_IDLE, CROUCH_WALK, AIRBORNE -> true;
             default -> false;
         };
-        INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled);
+
+        boolean crouchGuarding = player.isCrouching() && isGuarding(player);
+        INERTIA.tick(getLateralSpeed(player), getForwardSpeed(player), getVerticalSpeed(player), player.onGround(), enabled, crouchGuarding);
     }
 
     @SubscribeEvent

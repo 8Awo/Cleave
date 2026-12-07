@@ -10,7 +10,7 @@ public final class AnimationController {
     private static final float SPRINT_SPEED = 5.6F;
 
     private static final float CROUCH_WALK_SPEED = 1.3F;
-    private static final double CROUCH_BLEND_TICKS = 8.0;
+    private static final double CROUCH_BLEND_TICKS = 6.0;
 
     private static final double ATTACK_BLEND_TICKS = 8.0;
     private static final double LOCOMOTION_BLEND_TICKS = 6.0;

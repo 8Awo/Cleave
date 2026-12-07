@@ -11,6 +11,10 @@ public final class ViewmodelInertia {
     private static final float LANDING_STRENGTH = 0.20F;
     private static final float MAX_LANDING_SPEED = 12.0F;
 
+    private static final float CROUCH_GUARD_ROLL = 15.0F;
+    private static final float CROUCH_GUARD_PITCH = 5.0F;
+
+    private final Spring crouchGuard = new Spring(90.0F, 18.0F);
     private final Spring vertical = new Spring(100.0F, 15.0F);
 
     private boolean wasAirborne;
@@ -19,7 +23,7 @@ public final class ViewmodelInertia {
     private final Spring roll = new Spring(90.0F, 13.0F);
     private final Spring pitch = new Spring(75.0F, 12.0F);
 
-    public void tick(float lateralSpeed, float forwardSpeed, float verticalSpeed, boolean grounded, boolean enabled) {
+    public void tick(float lateralSpeed, float forwardSpeed, float verticalSpeed, boolean grounded, boolean enabled, boolean crouchGuarding) {
         float targetRoll = enabled ? Mth.clamp(lateralSpeed / REFERENCE_SPEED, -1.0F, 1.0F) * MAX_ROLL : 0.0F;
         float targetPitch = enabled ? Mth.clamp(forwardSpeed / REFERENCE_SPEED, -1.0F, 1.0F) * MAX_PITCH : 0.0F;
         float targetVertical = enabled && !grounded ? Mth.clamp(-verticalSpeed * VERTICAL_STRENGTH, -MAX_VERTICAL_OFFSET, MAX_VERTICAL_OFFSET) : 0.0F;
@@ -37,14 +41,15 @@ public final class ViewmodelInertia {
 
         wasAirborne = !grounded;
         previousVerticalSpeed = grounded ? 0.0F : verticalSpeed;
+        crouchGuard.tick(crouchGuarding ? 1.0F : 0.0F);
     }
 
     public float getRoll(float partialTick) {
-        return roll.sample(partialTick);
+        return roll.sample(partialTick) + crouchGuard.sample(partialTick) * CROUCH_GUARD_ROLL;
     }
 
     public float getPitch(float partialTick) {
-        return pitch.sample(partialTick);
+        return pitch.sample(partialTick) + crouchGuard.sample(partialTick) * CROUCH_GUARD_PITCH;
     }
 
     public float getVerticalOffset(float partialTick) {
@@ -55,6 +60,7 @@ public final class ViewmodelInertia {
         roll.reset();
         pitch.reset();
         vertical.reset();
+        crouchGuard.reset();
 
         wasAirborne = false;
         previousVerticalSpeed = 0.0F;

@@ -12,7 +12,7 @@ public final class GreatswordCombatController {
     public static final int INPUT_BUFFER_TICKS = 16;
     public static final int RECOVERY_CHAIN_TICKS = 6;
     public static final int RECOVERY_CANCEL_TICKS = 10;
-    public static final int AERIAL_CHAIN_TICKS = 20;
+    public static final int AERIAL_CHAIN_TICKS = 16;
 
     private static final double WINDUP_MOVEMENT = 0.75;
     private static final double SWING_MOVEMENT = 0.55;

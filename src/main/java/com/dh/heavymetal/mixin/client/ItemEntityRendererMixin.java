@@ -19,7 +19,6 @@ public abstract class ItemEntityRendererMixin {
             return;
 
         DroppedGreatswordRenderer.render(entity, partialTick, poseStack, buffer, packedLight);
-
         ci.cancel();
     }
 }

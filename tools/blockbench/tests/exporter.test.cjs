@@ -157,7 +157,7 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
     let plugin, action, dialog;
     const sandbox = {THREE, JSZip, performance, console: {error() {}}, Project: {name: 'greatsword', texture_width: 16, texture_height: 16}, Modes: {animate: true},
         BBPlugin: {register(id, options) {plugin = options;}},
-        Action: class {constructor(id, cfg) {action = this; Object.assign(this, cfg);} delete() {}},
+        Action: class {constructor(id, cfg) {if (id === 'export_heavy_metal_animation') action = this; Object.assign(this, cfg);} delete() {}},
         MenuBar: {addAction() {}}, Dialog: class {constructor(idOrOptions, options) {dialog = options || idOrOptions;} show() {}},
         Blockbench: {export(options) {output.push(options);}, showMessageBox(options) {messages.push(options.message);}, showQuickMessage() {}},
         Group: {all: groups}, Outliner: {elements}, OutlinerElement: {types: {camera: function CameraElement() {}}},
@@ -174,6 +174,244 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
     return {run, animations, animation, timeline, parent, camera, cameraMesh, parser, animator, originalValues, cubes, armGroups, armCubes, weapon, bladeNodes, elements, socketSamples, sampleTimes,
         get bakedSamples() { return bakedSamples; }};
 }
+
+function conversionHarness({leftGlobal = false, blendWeight = ''} = {}) {
+    const scene = new THREE.Object3D();
+    function group(name, parent, angles) {
+        const mesh = new THREE.Object3D();
+        (parent === 'root' ? scene : parent.mesh).add(mesh);
+        mesh.rotation.set(...angles.map(value => value * Math.PI / 180), 'XYZ');
+        mesh.fix_rotation = mesh.rotation.clone();
+        mesh.fix_position = mesh.position.clone();
+        return {uuid: name, name, parent, mesh};
+    }
+    const weapon = group('weapon', 'root', [0, 0, 0]);
+    const right = group('right_arm', weapon, [15, 5, -20]);
+    const left = group('left_arm', weapon, [5, 25, 30]);
+    right.mesh.fix_position.set(0, -2, 0);
+    left.mesh.fix_position.set(0, -6, 0);
+    const groups = [weapon, right, left];
+    const toPoint = values => Object.fromEntries(['x', 'y', 'z'].map((axis, i) => [axis, String(values[i])]));
+    function keyframe(time, values, interpolation = 'bezier') {
+        return {time, interpolation, data_points: [toPoint(values)], extend(data) {
+            this.data_points = data.data_points;
+            if (data.interpolation) this.interpolation = data.interpolation;
+        }};
+    }
+    function bone(keys, quaternion = false, global = false) {
+        return {rotation: keys, position: [keyframe(0, [1, 2, 3])], scale: [], muted: {rotation: false},
+            rotation_global: global, quaternion_interpolation: quaternion,
+            addKeyframe(data) {
+                const key = keyframe(data.time, [0, 0, 0], data.interpolation);
+                key.extend(data);
+                this.rotation.push(key);
+                return key;
+            }};
+    }
+    const clip = {uuid: 'clip', name: 'attack_01', length: 1, loop: 'once', blend_weight: blendWeight,
+        getMaxLength: () => 1, animators: {
+            weapon: bone([keyframe(0, [15, 0, 10]), keyframe(0.25, [40, 80, 10]), keyframe(0.75, [50, 150, 20]), keyframe(1, [10, 180, -20])]),
+            right_arm: bone([keyframe(0, [15, 10, 5]), keyframe(0.5, [35, 20, -25]), keyframe(1, [55, -15, 20])]),
+            left_arm: bone([keyframe(0, [20, 30, -15]), keyframe(1, [-25, 20, 35])], true, leftGlobal)
+        }, getBoneAnimator(node) { return this.animators[node.uuid] ||= bone([]); }};
+    const playing = {uuid: 'other', name: 'other', animators: {}, playing: 'locked', length: 1, loop: 'once',
+        getMaxLength: () => 1, getBoneAnimator: clip.getBoneAnimator};
+    const Animation = {selected: clip, all: [clip, playing]};
+    const Timeline = {time: 0.37, playing: false, animators: [], selected_animator: clip.animators.right_arm,
+        selected: [clip.animators.right_arm.rotation[1]]};
+    function angleValues(key) {return ['x', 'y', 'z'].map(axis => Number(key.data_points[0][axis]) * Math.PI / 180);}
+    function applyRotation(node, animation, time) {
+        const track = animation.getBoneAnimator(node);
+        const keys = [...track.rotation].sort((a, b) => a.time - b.time);
+        if (keys.length) {
+            const before = keys.filter(key => key.time <= time).at(-1) || keys[0];
+            const after = keys.find(key => key.time >= time) || keys.at(-1);
+            const alpha = before === after ? 0 : (time - before.time) / (after.time - before.time);
+            const fix = node.mesh.fix_rotation;
+            if (track.quaternion_interpolation) {
+                const fixed = key => new THREE.Quaternion().setFromEuler(fix)
+                    .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...angleValues(key), 'XYZ')));
+                node.mesh.quaternion.copy(fixed(before).slerp(fixed(after), alpha));
+            } else {
+                const a = angleValues(before), b = angleValues(after);
+                node.mesh.rotation.set(fix.x + a[0] + (b[0] - a[0]) * alpha,
+                    fix.y + a[1] + (b[1] - a[1]) * alpha, fix.z + a[2] + (b[2] - a[2]) * alpha, 'XYZ');
+            }
+        }
+        if (track.rotation_global)
+            node.mesh.quaternion.premultiply(node.mesh.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    }
+    const Animator = {MolangParser: {context: {}}, _last_values: {},
+        showDefaultPose() {
+            for (const node of groups) {
+                node.mesh.position.copy(node.mesh.fix_position);
+                node.mesh.rotation.copy(node.mesh.fix_rotation);
+            }
+        },
+        stackAnimations([animation]) {
+            for (const node of groups)
+                applyRotation(node, animation, Timeline.time);
+            scene.updateMatrixWorld(true);
+        },
+        preview() {}};
+    function sample(time) {
+        const saved = Timeline.time;
+        Timeline.time = time;
+        Animator.showDefaultPose();
+        Animator.stackAnimations([clip]);
+        const result = [right, left].map(node => node.mesh.getWorldQuaternion(new THREE.Quaternion()));
+        Timeline.time = saved;
+        return result;
+    }
+    const undo = [];
+    const messages = [];
+    const actions = new Map();
+    let dialog, plugin;
+    const sandbox = {THREE, performance, console: {error() {}}, Group: {all: groups}, Outliner: {elements: []}, Animation, Timeline, Animator,
+        Canvas: {scene}, Project: {}, Modes: {animate: true}, Format: {euler_order: 'XYZ', per_animator_rotation_interpolation: true},
+        Undo: {initEdit(aspects) {undo.push(['init', aspects]);}, finishEdit(label) {undo.push(['finish', label]);},
+            cancelEdit(revert) {undo.push(['cancel', revert]);}},
+        TickUpdates: {}, BBPlugin: {register(id, options) {plugin = options;}},
+        MenuBar: {addAction() {}}, Action: class {constructor(id, cfg) {actions.set(id, cfg);} delete() {}},
+        Dialog: class {constructor(id, cfg) {dialog = cfg;} show() {}},
+        Blockbench: {showMessageBox(options) {messages.push(options.message);}, showQuickMessage() {}}};
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'heavy_metal_exporter.js'), 'utf8'), sandbox);
+    plugin.onload();
+    function convert(scope = 'selected', includeGlobal = false) {
+        actions.get('heavy_metal_convert_arm_rotations').click();
+        dialog.onConfirm({scope, includeGlobal});
+    }
+    return {clip, playing, Timeline, sample, convert, messages, undo};
+}
+
+test('convert local arm rotations at existing arm and ancestor key times, preserving sampled world poses and undo', () => {
+    const h = conversionHarness();
+    const times = [0, 0.25, 0.5, 0.75, 1];
+    const before = times.map(time => h.sample(time));
+    const right = h.clip.animators.right_arm;
+    const left = h.clip.animators.left_arm;
+    const oldKey = right.rotation[1];
+    const positionKeys = right.position;
+    h.convert();
+    assert.deepEqual(h.messages, []);
+    assert.equal(right.rotation_global, true);
+    assert.equal(left.rotation_global, true);
+    assert.deepEqual(right.rotation.map(key => key.time).sort((a, b) => a-b), times);
+    assert.deepEqual(left.rotation.map(key => key.time).sort((a, b) => a-b), [0, 0.25, 0.75, 1]);
+    assert.ok(right.rotation.includes(oldKey));
+    assert.equal(right.position, positionKeys);
+    assert.equal(left.quaternion_interpolation, true);
+    assert.equal(h.Timeline.time, 0.37);
+    assert.equal(h.playing.playing, 'locked');
+    assert.deepEqual(h.undo.map(entry => entry[0]), ['init', 'finish']);
+    for (const [i, time] of times.entries()) {
+        const after = h.sample(time);
+        assert.ok(Math.abs(before[i][0].dot(after[0])) > 1 - 1e-9);
+        if (time !== 0.5)
+            assert.ok(Math.abs(before[i][1].dot(after[1])) > 1 - 1e-9);
+    }
+});
+
+test('conversion leaves already-global arms untouched and rejects weighted clips before edits', () => {
+    const h = conversionHarness({leftGlobal: true});
+    const left = h.clip.animators.left_arm;
+    const original = left.rotation.map(key => ({...key.data_points[0]}));
+    h.convert();
+    assert.deepEqual(h.messages, []);
+    assert.equal(left.rotation.length, 2);
+    assert.deepEqual(left.rotation.map(key => key.data_points[0]), original);
+    const weighted = conversionHarness({blendWeight: '0.5'});
+    weighted.convert();
+    assert.match(weighted.messages[0], /blend weight/i);
+    assert.equal(weighted.undo.length, 0);
+    assert.equal(weighted.clip.animators.right_arm.rotation_global, false);
+});
+
+test('convert all animations in one undo edit without changing the selected clip or playback locks', () => {
+    const h = conversionHarness();
+    h.convert('all');
+    assert.deepEqual(h.messages, []);
+    assert.equal(h.clip.animators.right_arm.rotation_global, true);
+    assert.equal(h.playing.animators.right_arm.rotation_global, true);
+    assert.equal(h.playing.animators.left_arm.rotation_global, true);
+    assert.deepEqual(h.playing.animators.right_arm.rotation.map(key => key.time), [0, 1]);
+    assert.equal(h.undo[0][1].animations.length, 2);
+    assert.deepEqual(h.undo.map(entry => entry[0]), ['init', 'finish']);
+    assert.equal(h.playing.playing, 'locked');
+    assert.equal(h.Timeline.time, 0.37);
+});
+
+test('current frame conversion preserves the playhead pose and edits only one rotation key per arm', () => {
+    const h = conversionHarness();
+    h.Timeline.time = 0.5;
+    const right = h.clip.animators.right_arm;
+    const left = h.clip.animators.left_arm;
+    const untouched = [right.rotation[0], right.rotation[2], ...left.rotation];
+    const previousValues = untouched.map(key => structuredClone(key.data_points));
+    const previousInterpolations = untouched.map(key => key.interpolation);
+    const currentKey = right.rotation[1];
+    const currentInterpolation = currentKey.interpolation;
+    const before = h.sample(0.5);
+
+    h.convert('frame');
+    assert.deepEqual(h.messages, []);
+    assert.equal(right.rotation_global, true);
+    assert.equal(left.rotation_global, true);
+    assert.deepEqual(right.rotation.map(key => key.time).sort((a, b) => a - b), [0, 0.5, 1]);
+    assert.deepEqual(left.rotation.map(key => key.time).sort((a, b) => a - b), [0, 0.5, 1]);
+    assert.ok(right.rotation.includes(currentKey));
+    assert.equal(currentKey.interpolation, currentInterpolation);
+    assert.deepEqual(untouched.map(key => key.data_points), previousValues);
+    assert.deepEqual(untouched.map(key => key.interpolation), previousInterpolations);
+    assert.equal(h.Timeline.time, 0.5);
+    const after = h.sample(0.5);
+    for (let i = 0; i < before.length; i++)
+        assert.ok(Math.abs(before[i].dot(after[i])) > 1 - 1e-9);
+    assert.deepEqual(h.undo.map(entry => entry[0]), ['init', 'finish']);
+});
+
+test('current frame conversion rejects a playhead beyond the clip without editing keys', () => {
+    const h = conversionHarness();
+    h.Timeline.time = 2;
+    h.convert('frame');
+    assert.match(h.messages[0], /current frame.*outside/i);
+    assert.equal(h.clip.animators.right_arm.rotation_global, false);
+    assert.equal(h.undo.length, 0);
+});
+
+test('current frame conversion can migrate still-local keys in an already-global rotation track', () => {
+    const h = conversionHarness();
+    const right = h.clip.animators.right_arm;
+    const left = h.clip.animators.left_arm;
+    const originalPoses = [h.sample(0), h.sample(1)];
+    right.rotation_global = true;
+    left.rotation_global = true;
+
+    for (const [i, time] of [0, 1].entries()) {
+        h.Timeline.time = time;
+        h.convert('frame', true);
+        assert.deepEqual(h.messages, []);
+        assert.equal(right.rotation_global, true);
+        assert.equal(left.rotation_global, true);
+        const after = h.sample(time);
+        for (let arm = 0; arm < after.length; arm++)
+            assert.ok(Math.abs(originalPoses[i][arm].dot(after[arm])) > 1 - 1e-9);
+    }
+    assert.deepEqual(right.rotation.map(key => key.time), [0, 0.5, 1]);
+    assert.deepEqual(left.rotation.map(key => key.time), [0, 1]);
+});
+
+test('failed sampling restores the global flags before making any edits', () => {
+    const h = conversionHarness({leftGlobal: true});
+    h.clip.animators.right_arm.rotation_global = true;
+    h.clip.animators.right_arm.rotation[0].data_points[0].x = 'invalid';
+    h.Timeline.time = 0;
+    h.convert('frame', true);
+    assert.match(h.messages[0], /non-finite transform/);
+    assert.equal(h.clip.animators.right_arm.rotation_global, true);
+    assert.equal(h.clip.animators.left_arm.rotation_global, true);
+    assert.equal(h.undo.length, 0);
+});
 
 test('uniform endpoints, center position, and independent camera transforms', async () => {
     const h = harness();

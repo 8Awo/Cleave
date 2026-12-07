@@ -7,6 +7,7 @@
     const EPSILON = 1e-5;
     const MAX_FLOAT = 3.4028234663852886e38;
     let exportAction;
+    let convertArmAction;
     let exporting = false;
 
     function requireCondition(condition, message) {
@@ -257,11 +258,7 @@
         return {notifies, states};
     }
 
-    function bakeClips(rig, clips) {
-        for (const {animation, name} of clips) {
-            for (const node of rig.bladeNodes)
-                requireCondition(!animation.animators[node.uuid]?.keyframes?.length, name + ': ' + node.name + ': independent socket animation is not supported.');
-        }
+    function withPreviewState(animations, callback) {
         const nodes = [...Group.all, ...Outliner.elements].filter(node => node.mesh);
         const cameras = nodes.filter(node => node.type === 'camera');
         const transforms = nodes.map(node => {
@@ -271,7 +268,7 @@
                 hasFov: Object.prototype.hasOwnProperty.call(mesh, 'fov'), fov: mesh.fov};
         });
         const links = cameras.map(camera => [camera, camera.linked_preview]);
-        const originalAnimators = clips.map(({animation}) => ({
+        const originalAnimators = animations.map(animation => ({
             animation, entries: Object.entries(animation.animators), uuids: Object.values(animation.animators).map(animator => [animator, animator.uuid])
         }));
         const originalTimelineAnimators = Timeline.animators.slice();
@@ -280,55 +277,13 @@
         const originalSelection = Animation.selected;
         const originalContext = Animator.MolangParser.context;
         const originalLastValues = Animator._last_values;
-        const result = [];
-
         try {
             // Baking is synchronous. Keep the UI selection, lock flags and playhead untouched.
             for (const [camera] of links)
                 camera.linked_preview = '';
             Animator.MolangParser.context = {...originalContext};
             Animator._last_values = {};
-            Animator.showDefaultPose(true);
-            Canvas.scene.updateMatrixWorld(true);
-            const baseCamera = {...rigidPose(rig.camera.mesh, 'fp_camera default pose'), fov: rig.camera.fov};
-            const cubeMatrices = [
-                ...rig.weaponCubes.map(cube => [rig.weapon.name, cube]),
-                [rig.rightArm.group.name, rig.rightArm.cube],
-                [rig.leftArm.group.name, rig.leftArm.cube]
-            ].map(([name, cube]) => [name, cube.mesh, cube.mesh.matrix.clone()]);
-            const socketPositions = rig.bladeNodes.map(node => {
-                const position = new THREE.Vector3().fromArray(node.position).sub(new THREE.Vector3().fromArray(rig.weapon.origin));
-                requireCondition(node.mesh.parent === rig.weapon.mesh && node.mesh.position.distanceTo(position) <= EPSILON,
-                    node.name + ': invalid default socket transform.');
-                return {node, position};
-            });
-
-            for (const {animation, name, duration, events} of clips) {
-                Animation.selected = animation;
-                const count = Math.ceil(duration * SAMPLE_RATE);
-                const frames = [];
-                for (let i = 0; i <= count; i++) {
-                    // Compute progress first so the last sample is exactly duration, never past it.
-                    Timeline.time = count === 0 ? 0 : duration * (i / count);
-                    try {
-                        Animator.MolangParser.context.animation = animation;
-                        Animator.showDefaultPose(true);
-                        for (const camera of cameras)
-                            camera.mesh.fov = camera.fov;
-                        Animator.stackAnimations([animation], false, {}, {effects: false});
-                        for (const [name, mesh, matrix] of cubeMatrices) {
-                            requireCondition(allNear(mesh.matrix.elements, matrix.elements), name + ': Independent cube animation is not supported. Animate the group instead.');
-                        }
-                        for (const {node, position} of socketPositions)
-                            requireCondition(node.mesh.parent === rig.weapon.mesh && node.mesh.position.distanceTo(position) <= EPSILON,
-                                node.name + ': independent socket animation is not supported.');
-                        frames.push(frameAt(rig, baseCamera, frames[frames.length - 1]));
-                    } catch (error) {
-                        throw new Error(name + ' @ ' + Timeline.time.toFixed(4) + 's: ' + error.message);
-                    }
-                }
-                result.push({name, content: JSON.stringify({duration, frames, ...events, blade: rig.blade})});
-            }
+            return callback(cameras);
         } finally {
             Timeline.time = originalTime;
             Animation.selected = originalSelection;
@@ -371,7 +326,234 @@
                 Timeline.last_frame_timecode = performance.now();
         }
 
-        return result;
+    }
+
+    function sampleAnimation(animation, time, cameras) {
+        Animation.selected = animation;
+        Timeline.time = time;
+        Animator.MolangParser.context.animation = animation;
+        Animator.showDefaultPose(true);
+        for (const camera of cameras)
+            camera.mesh.fov = camera.fov;
+        Animator.stackAnimations([animation], false, {}, {effects: false});
+    }
+
+    function bakeClips(rig, clips) {
+        for (const {animation, name} of clips) {
+            for (const node of rig.bladeNodes)
+                requireCondition(!animation.animators[node.uuid]?.keyframes?.length, name + ': ' + node.name + ': independent socket animation is not supported.');
+        }
+        return withPreviewState(clips.map(clip => clip.animation), cameras => {
+            const result = [];
+            Animator.showDefaultPose(true);
+            Canvas.scene.updateMatrixWorld(true);
+            const baseCamera = {...rigidPose(rig.camera.mesh, 'fp_camera default pose'), fov: rig.camera.fov};
+            const cubeMatrices = [
+                ...rig.weaponCubes.map(cube => [rig.weapon.name, cube]),
+                [rig.rightArm.group.name, rig.rightArm.cube],
+                [rig.leftArm.group.name, rig.leftArm.cube]
+            ].map(([name, cube]) => [name, cube.mesh, cube.mesh.matrix.clone()]);
+            const socketPositions = rig.bladeNodes.map(node => {
+                const position = new THREE.Vector3().fromArray(node.position).sub(new THREE.Vector3().fromArray(rig.weapon.origin));
+                requireCondition(node.mesh.parent === rig.weapon.mesh && node.mesh.position.distanceTo(position) <= EPSILON,
+                    node.name + ': invalid default socket transform.');
+                return {node, position};
+            });
+            for (const {animation, name, duration, events} of clips) {
+                const count = Math.ceil(duration * SAMPLE_RATE);
+                const frames = [];
+                for (let i = 0; i <= count; i++) {
+                    // Compute progress first so the last sample is exactly duration, never past it.
+                    const time = count === 0 ? 0 : duration * (i / count);
+                    try {
+                        sampleAnimation(animation, time, cameras);
+                        for (const [name, mesh, matrix] of cubeMatrices)
+                            requireCondition(allNear(mesh.matrix.elements, matrix.elements), name + ': Independent cube animation is not supported. Animate the group instead.');
+                        for (const {node, position} of socketPositions)
+                            requireCondition(node.mesh.parent === rig.weapon.mesh && node.mesh.position.distanceTo(position) <= EPSILON,
+                                node.name + ': independent socket animation is not supported.');
+                        frames.push(frameAt(rig, baseCamera, frames[frames.length - 1]));
+                    } catch (error) {
+                        throw new Error(name + ' @ ' + time.toFixed(4) + 's: ' + error.message);
+                    }
+                }
+                result.push({name, content: JSON.stringify({duration, frames, ...events, blade: rig.blade})});
+            }
+            return result;
+        });
+    }
+
+    function rotationKeyTimes(animation, group, duration) {
+        const times = new Set([0, duration]);
+        for (let node = group; node && node !== 'root'; node = node.parent) {
+            const track = animation.getBoneAnimator(node);
+            for (const key of track?.rotation ?? []) {
+                requireCondition(Number.isFinite(key.time) && key.time >= 0 && key.time <= duration,
+                    animation.name + ' / ' + node.name + ': rotation keyframe is outside the animation length.');
+                times.add(key.time);
+            }
+        }
+        return times;
+    }
+
+    function continuousEuler(rotation, order, previous) {
+        const canonical = new THREE.Euler().setFromQuaternion(rotation, order).toArray().slice(0, 3);
+        const alternative = canonical.slice();
+        const axes = [...order].map(axis => 'XYZ'.indexOf(axis));
+        alternative[axes[0]] += Math.PI;
+        alternative[axes[1]] = Math.PI - alternative[axes[1]];
+        alternative[axes[2]] += Math.PI;
+        const closest = angles => angles.map((angle, i) => angle + 2 * Math.PI * Math.round((previous[i] - angle) / (2 * Math.PI)));
+        const distance = angles => angles.reduce((sum, angle, i) => sum + (angle - previous[i]) ** 2, 0);
+        const a = closest(canonical);
+        const b = closest(alternative);
+        return distance(a) <= distance(b) ? a : b;
+    }
+
+    function planArmRotations(animations, groups, frameTime, includeGlobal) {
+        return withPreviewState(animations, cameras => {
+            const plans = [];
+            for (const animation of animations) {
+                const arms = [];
+                const duration = animation.getMaxLength();
+                requireCondition(Number.isFinite(duration) && duration >= 0 && duration <= 1000, animation.name + ': invalid animation duration.');
+                if (frameTime !== null)
+                    requireCondition(Number.isFinite(frameTime) && frameTime >= 0 && frameTime <= duration
+                        && (!animation.length || frameTime <= animation.length), animation.name + ': current frame is outside the animation length.');
+                for (const group of groups) {
+                    const track = animation.getBoneAnimator(group);
+                    requireCondition(track && Array.isArray(track.rotation) && group.mesh.fix_rotation, group.name + ': rotation animator is not available.');
+                    if (track.rotation_global && !includeGlobal)
+                        continue;
+                    requireCondition(!track.muted?.rotation, group.name + ': unmute the rotation track before conversion.');
+                    requireCondition(!animation.blend_weight || Number(animation.blend_weight) === 1, animation.name + ': conversion requires a blend weight of 1.');
+                    requireCondition(frameTime !== null || !animation.length || duration <= animation.length,
+                        animation.name + ': rotation conversion requires all keyframes inside the animation length.');
+                    requireCondition(new Set(track.rotation.map(key => key.time)).size === track.rotation.length
+                        && track.rotation.every(key => key.data_points.length === 1),
+                    animation.name + ' / ' + group.name + ': duplicate or multi-point rotation keys cannot be converted safely.');
+                    const fix = group.mesh.fix_rotation.clone();
+                    const quaternionInterpolation = Format.per_animator_rotation_interpolation ? track.quaternion_interpolation : Format.quaternion_interpolation;
+                    const order = quaternionInterpolation ? Format.euler_order : fix.order;
+                    const rest = quaternionInterpolation ? [0, 0, 0] : [fix.x, fix.y, fix.z];
+                    const inverseFix = quaternionInterpolation ? new THREE.Quaternion().setFromEuler(fix).invert() : null;
+                    const times = frameTime === null ? rotationKeyTimes(animation, group, duration) : new Set([frameTime]);
+                    arms.push({group, track, wasGlobal: track.rotation_global, times, order, rest, inverseFix,
+                        previous: rest, samples: new Map()});
+                }
+                if (!arms.length)
+                    continue;
+                const times = [...new Set(arms.flatMap(arm => [...arm.times]))].sort((a, b) => a - b);
+                try {
+                    // Treat the original values as local rotations even when Global Space is enabled.
+                    for (const arm of arms)
+                        arm.track.rotation_global = false;
+                    for (const time of times) {
+                        sampleAnimation(animation, time, cameras);
+                        for (const arm of arms) {
+                            if (!arm.times.has(time))
+                                continue;
+                            const world = rigidPose(arm.group.mesh, arm.group.name).rotation;
+                            // Quaternion interpolation composes the rest quaternion; Euler interpolation adds rest angles.
+                            const target = arm.inverseFix ? arm.inverseFix.clone().multiply(world) : world;
+                            const angles = continuousEuler(target, arm.order, arm.previous);
+                            arm.previous = angles;
+                            const values = angles.map((angle, i) => (angle - arm.rest[i]) * 180 / Math.PI);
+                            requireCondition(finite(values, 3), arm.group.name + ': invalid converted rotation.');
+                            arm.samples.set(time, {world, values});
+                        }
+                    }
+                } finally {
+                    for (const arm of arms)
+                        arm.track.rotation_global = arm.wasGlobal;
+                }
+                plans.push({animation, arms, times});
+            }
+            return plans;
+        });
+    }
+
+    function verifyArmRotations(plans) {
+        withPreviewState(plans.map(plan => plan.animation), cameras => {
+            for (const {animation, arms, times} of plans) {
+                for (const time of times) {
+                    sampleAnimation(animation, time, cameras);
+                    for (const arm of arms) {
+                        const sample = arm.samples.get(time);
+                        if (!sample)
+                            continue;
+                        const world = rigidPose(arm.group.mesh, arm.group.name).rotation;
+                        requireCondition(Math.abs(world.dot(sample.world)) >= 1 - 1e-7,
+                            animation.name + ' / ' + arm.group.name + ' @ ' + time.toFixed(4) + 's: converted rotation does not preserve the original pose.');
+                    }
+                }
+            }
+        });
+    }
+
+    function convertArmRotations(animations, frameTime = null, includeGlobal = false) {
+        requireCondition(animations.length > 0, 'Select an animation to convert.');
+        const groups = ['right_arm', 'left_arm'].map(name => {
+            const matches = Group.all.filter(group => group.name === name);
+            requireCondition(matches.length === 1 && matches[0].mesh, 'Exactly one group named ' + name + ' is required.');
+            return matches[0];
+        });
+        const plans = planArmRotations(animations, groups, frameTime, includeGlobal);
+        requireCondition(plans.length > 0, 'Both arms already rotate in global space. Enable "Include already-global arms" if their keyframe values are still local rotations.');
+
+        Undo.initEdit({animations: plans.map(plan => plan.animation), selection: true});
+        try {
+            for (const {animation, arms} of plans) {
+                for (const arm of arms) {
+                    const track = animation.getBoneAnimator(arm.group);
+                    const existing = new Map(track.rotation.map(key => [key.time, key]));
+                    track.rotation_global = true;
+                    for (const [time, {values}] of arm.samples) {
+                        const [x, y, z] = values.map(String);
+                        let key = existing.get(time);
+                        if (frameTime !== null && !key) {
+                            key = track.rotation.filter(frame => Math.abs(frame.time - time) < 1 / 1200)
+                                .sort((a, b) => Math.abs(a.time - time) - Math.abs(b.time - time))[0];
+                        }
+                        const data = {channel: 'rotation', time: key?.time ?? time,
+                            interpolation: frameTime !== null && key ? key.interpolation : 'linear', data_points: [{x, y, z}]};
+                        if (key)
+                            key.extend(data);
+                        else
+                            requireCondition(track.addKeyframe(data), arm.group.name + ': could not create a rotation keyframe.');
+                    }
+                }
+            }
+            verifyArmRotations(plans);
+            Undo.finishEdit(frameTime === null ? 'Convert arm rotations to global space' : 'Convert arm rotations at current frame');
+        } catch (error) {
+            Undo.cancelEdit(true);
+            Animator.preview();
+            throw error;
+        }
+        TickUpdates.keyframe_selection = true;
+        Animator.preview();
+        Blockbench.showQuickMessage(frameTime === null ? 'Converted arm rotations in ' + plans.length + ' animation(s).' : 'Converted arm rotations at the current frame.');
+    }
+
+    function openArmConverter() {
+        if (exporting)
+            return;
+        new Dialog('heavy_metal_convert_arm_rotation_dialog', {
+            title: 'Convert Local Arm Rotations to Global',
+            form: {
+                scope: {label: 'Scope', type: 'select', options: {frame: 'Current frame only (other keys not converted)', selected: 'Selected animation', all: 'All animations'}, value: 'selected'},
+                includeGlobal: {label: 'Include already-global arms (treat values as local)', type: 'checkbox', value: false}
+            },
+            onConfirm(form) {
+                try {
+                    const animations = form.scope === 'all' ? Animation.all.slice() : [Animation.selected].filter(Boolean);
+                    convertArmRotations(animations, form.scope === 'frame' ? Timeline.time : null, form.includeGlobal === true);
+                } catch (error) {
+                    showError(error, 'Arm Rotation Conversion Failed');
+                }
+            }
+        }).show();
     }
 
     async function exportAnimations(choice) {
@@ -398,9 +580,9 @@
         }
     }
 
-    function showError(error) {
+    function showError(error, title = 'HeavyMetal Export Failed') {
         console.error('[HeavyMetal Exporter]', error);
-        Blockbench.showMessageBox({title: 'HeavyMetal Export Failed', icon: 'error', message: error.message});
+        Blockbench.showMessageBox({title, icon: 'error', message: error.message});
     }
 
     function openExporter() {
@@ -429,7 +611,7 @@
         author: 'HeavyMetal',
         icon: 'movie',
         description: 'Bake weapon, arms, camera, timed events and blade sockets into HeavyMetal viewmodel clips at 60 Hz.',
-        version: '1.5.1',
+        version: '1.6.2',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],
@@ -442,9 +624,18 @@
                 click: openExporter
             });
             MenuBar.addAction(exportAction, 'file.export.0');
+            convertArmAction = new Action('heavy_metal_convert_arm_rotations', {
+                name: 'Convert Local Arm Rotations to Global...',
+                icon: 'sync',
+                category: 'animation',
+                condition: () => !!Project && Modes.animate && !!Animation.selected,
+                click: openArmConverter
+            });
+            MenuBar.addAction(convertArmAction, 'animation.0');
         },
         onunload() {
             exportAction?.delete();
+            convertArmAction?.delete();
         }
     });
 })();

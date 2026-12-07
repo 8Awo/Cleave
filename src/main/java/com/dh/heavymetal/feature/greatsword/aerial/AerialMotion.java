@@ -24,8 +24,8 @@ public final class AerialMotion {
     private static final double GRAVITY_MULTIPLIER = 0.1;
     private static final float AIR_CONTROL_MULTIPLIER = 0.3F;
 
-    private static final int SUSPEND_TICKS = 12;
-    private static final int RESTORE_TICKS = 4;
+    private static final int SUSPEND_TICKS = 8;
+    private static final int RESTORE_TICKS = 6;
 
     private static final float MAX_ATTACK_FALL_DISTANCE = 10F;
 
