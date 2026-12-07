@@ -42,8 +42,8 @@ public final class PlungeMotion {
     private static final double SHOCKWAVE_RADIUS = 3.5;
     private static final double SHOCKWAVE_HEIGHT = 2.0;
 
-    private static final double SHOCKWAVE_MIN_STRENGTH = 0.5;
-    private static final double SHOCKWAVE_MAX_STRENGTH = 1.2;
+    private static final double SHOCKWAVE_MIN_STRENGTH = 1.0;
+    private static final double SHOCKWAVE_MAX_STRENGTH = 2.0;
     private static final double SHOCKWAVE_MAX_HEIGHT = 10.0;
 
     private static final Map<Mob, PlungeMotion> OWNERS = new IdentityHashMap<>();
