@@ -1,7 +1,9 @@
 package com.dh.heavymetal.feature.greatsword.aerial;
 
 import com.dh.heavymetal.network.DebugHitboxPayload;
+import com.dh.heavymetal.util.OrientedBoundingBox;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.AABB;
@@ -21,6 +23,16 @@ public final class PlungeMotion {
     private static final double MAX_KNOCKBACK_RESISTANCE = 0.8;
     private static final double MAX_HORIZONTAL_DISTANCE = 5.0;
 
+    private static final double HITBOX_WIDTH = 2.0;
+    private static final double HITBOX_LENGTH = 3.5;
+    private static final double HITBOX_UP = 1.0;
+    private static final double HITBOX_DOWN = 1.25;
+
+    private static final double PULL_OFFSET = 0.9;
+    private static final double PULL_STRENGTH = 0.35;
+    private static final double MAX_PULL_SPEED = 0.45;
+    private static final double PULL_DEAD_ZONE = 0.15;
+
     private final List<Target> targets = new ArrayList<>();
 
     private static final class Target {
@@ -39,12 +51,34 @@ public final class PlungeMotion {
         }
     }
 
-    private static AABB createHitbox(ServerPlayer player) {
-        double x = player.getX();
-        double y = player.getY();
-        double z = player.getZ();
+    private static void applyMotion(ServerPlayer player, Mob mob) {
+        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+        Vec3 anchor = player.position().add(forward.scale(PULL_OFFSET));
 
-        return new AABB(x - HITBOX_RADIUS, y - HITBOX_DEPTH, z - HITBOX_RADIUS, x + HITBOX_RADIUS, y + 1.0, z + HITBOX_RADIUS);
+        double dx = anchor.x - mob.getX();
+        double dz = anchor.z - mob.getZ();
+        double distance = Math.sqrt(dx * dx + dz * dz);
+
+        double speed = Math.min(distance * PULL_STRENGTH, MAX_PULL_SPEED);
+        double vx = 0.0;
+        double vz = 0.0;
+
+        if (distance > PULL_DEAD_ZONE) {
+            vx = dx / distance * speed;
+            vz = dz / distance * speed;
+        }
+
+        Vec3 velocity = mob.getDeltaMovement();
+        double vy = mob.onGround() ? velocity.y : Math.min(velocity.y, DESCENT_VELOCITY);
+
+        mob.setDeltaMovement(Mth.lerp(0.5, velocity.x, vx), vy, Mth.lerp(0.5, velocity.z, vz));
+        mob.hasImpulse = true;
+    }
+
+    private static OrientedBoundingBox createHitbox(ServerPlayer player) {
+        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+        Vec3 center = player.position().add(forward.scale(HITBOX_LENGTH * 0.5)).add(0.0, (HITBOX_UP - HITBOX_DOWN) * 0.5, 0.0);
+        return OrientedBoundingBox.fromYaw(center, player.getYRot(), HITBOX_WIDTH, HITBOX_UP + HITBOX_DOWN, HITBOX_LENGTH);
     }
 
     private static boolean isValidTarget(ServerPlayer player, Mob mob) {
@@ -61,25 +95,18 @@ public final class PlungeMotion {
     public static PlungeMotion capture(ServerPlayer player) {
         PlungeMotion motion = new PlungeMotion();
 
-        AABB box = createHitbox(player);
-        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(box));
+        OrientedBoundingBox box = createHitbox(player);
+        AABB broadPhase = box.enclosingAABB();
 
-        List<Mob> mobs = player.level().getEntitiesOfClass(Mob.class, box, mob -> isValidTarget(player, mob) && player.hasLineOfSight(mob));
+        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(broadPhase));
+        List<Mob> mobs = player.level().getEntitiesOfClass(Mob.class, broadPhase, mob -> isValidTarget(player, mob) && box.intersects(mob.getBoundingBox()) && player.hasLineOfSight(mob));
         for (Mob mob : mobs) {
             Target target = new Target(mob);
             motion.targets.add(target);
-            if (mob.onGround()) {
+
+            applyMotion(player, mob);
+            if (mob.onGround())
                 target.landingY = mob.getY();
-                continue;
-            }
-
-            Vec3 velocity = mob.getDeltaMovement();
-            mob.setDeltaMovement(velocity.x * HORIZONTAL_MULTIPLIER,
-                    Math.min(velocity.y, DESCENT_VELOCITY),
-                    velocity.z * HORIZONTAL_MULTIPLIER);
-
-            mob.hasImpulse = true;
-            mob.hurtMarked = true;
         }
 
         return motion;
@@ -87,14 +114,15 @@ public final class PlungeMotion {
 
     public void tick(ServerPlayer player) {
         Iterator<Target> iterator = targets.iterator();
-
         while (iterator.hasNext()) {
             Target target = iterator.next();
             Mob mob = target.mob;
 
             double dx = mob.getX() - player.getX();
             double dz = mob.getZ() - player.getZ();
-            if (!isValidTarget(player, mob) || dx * dx + dz * dz > MAX_HORIZONTAL_DISTANCE * MAX_HORIZONTAL_DISTANCE) {
+            if (!isValidTarget(player, mob)
+                    || dx * dx + dz * dz > MAX_HORIZONTAL_DISTANCE * MAX_HORIZONTAL_DISTANCE
+                    || !player.hasLineOfSight(mob)) {
                 iterator.remove();
                 continue;
             }
@@ -107,14 +135,8 @@ public final class PlungeMotion {
                 continue;
             }
 
-            if (player.onGround())
-                continue;
-
-            Vec3 velocity = mob.getDeltaMovement();
-            if (velocity.y > DESCENT_VELOCITY) {
-                mob.setDeltaMovement(velocity.x, DESCENT_VELOCITY, velocity.z);
-                mob.hasImpulse = true;
-            }
+            if (!player.onGround())
+                applyMotion(player, mob);
         }
     }
 }
