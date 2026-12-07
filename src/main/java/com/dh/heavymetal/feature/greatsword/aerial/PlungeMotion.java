@@ -39,6 +39,13 @@ public final class PlungeMotion {
     private static final double IMPACT_UP = 2.0;
     private static final double IMPACT_DOWN = 0.5;
 
+    private static final double SHOCKWAVE_RADIUS = 3.5;
+    private static final double SHOCKWAVE_HEIGHT = 2.0;
+
+    private static final double SHOCKWAVE_MIN_STRENGTH = 0.5;
+    private static final double SHOCKWAVE_MAX_STRENGTH = 1.2;
+    private static final double SHOCKWAVE_MAX_HEIGHT = 10.0;
+
     private static final Map<Mob, PlungeMotion> OWNERS = new IdentityHashMap<>();
 
     private final float baseDamage;
@@ -64,6 +71,34 @@ public final class PlungeMotion {
     private PlungeMotion(ServerPlayer player) {
         baseDamage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
         startY = player.getY();
+    }
+
+    private void applyShockwave(ServerPlayer player) {
+        double heightAlpha = Math.clamp(getFallDistance() / SHOCKWAVE_MAX_HEIGHT, 0.0, 1.0);
+        double baseStrength = Mth.lerp(heightAlpha, SHOCKWAVE_MIN_STRENGTH, SHOCKWAVE_MAX_STRENGTH);
+
+        AABB bounds = new AABB(impactPosition, impactPosition).inflate(SHOCKWAVE_RADIUS, SHOCKWAVE_HEIGHT, SHOCKWAVE_RADIUS);
+        List<Mob> nearby = player.level().getEntitiesOfClass(Mob.class, bounds, mob -> isValidImpactTarget(player, mob));
+        for (Mob mob : nearby) {
+            PlungeMotion owner = OWNERS.get(mob);
+            if (owner != null && owner != this)
+                continue;
+            if (mob.isPassenger() || !player.hasLineOfSight(mob))
+                continue;
+
+            Vec3 offset = mob.position().subtract(impactPosition);
+            double distance = offset.horizontalDistance();
+            if (distance >= SHOCKWAVE_RADIUS || Math.abs(offset.y) > SHOCKWAVE_HEIGHT)
+                continue;
+
+            double attenuation = 1.0 - distance / SHOCKWAVE_RADIUS;
+            double strength = baseStrength * attenuation;
+            Vec3 direction = new Vec3(offset.x, 0.0, offset.z).normalize();
+            if (direction.lengthSqr() < 0.000001)
+                direction = Vec3.directionFromRotation(0.0F, player.getYRot());
+
+            mob.knockback(strength, -direction.x, -direction.z);
+        }
     }
 
     public double getFallDistance() {
@@ -118,6 +153,8 @@ public final class PlungeMotion {
                     GreatswordImpactEffects.spawn(player, mob.getBoundingBox());
                 }
             }
+
+            applyShockwave(player);
         } finally {
             releaseAll();
         }
