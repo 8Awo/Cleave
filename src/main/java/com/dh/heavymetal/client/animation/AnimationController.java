@@ -2,6 +2,7 @@ package com.dh.heavymetal.client.animation;
 
 import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import net.minecraft.util.Mth;
+import org.joml.Quaternionf;
 
 import java.util.function.Consumer;
 
@@ -30,6 +31,11 @@ public final class AnimationController {
 
     private static final double GUARD_BASH_ENTER_BLEND_TICKS = 2.0;
     private static final double GUARD_BASH_EXIT_BLEND_TICKS = 3.0;
+
+    private static final float PLUNGE_MAX_PITCH = 18.0F;
+    private static final double PLUNGE_CAMERA_BLEND_TICKS = 12.0;
+
+    private double plungeStartTick;
 
     private State desiredLocomotion = State.IDLE;
 
@@ -179,6 +185,9 @@ public final class AnimationController {
 
     public ViewmodelAnimation.Pose sample(double nowTick) {
         ViewmodelAnimation.Pose pose = active.sample(nowTick);
+        if (state == State.PLUNGE)
+            pose = applyPlungePose(pose, nowTick);
+
         if (blendFrom != null && blendDurationTicks > 0.0) {
             float alpha = Mth.clamp((float) ((nowTick - blendStartTick) / blendDurationTicks), 0.0F, 1.0F);
             if (alpha < 1.0F)
@@ -311,6 +320,25 @@ public final class AnimationController {
         return State.IDLE;
     }
 
+    private ViewmodelAnimation.Pose applyPlungePose(ViewmodelAnimation.Pose pose, double nowTick) {
+        double enterTicks = clips.plungeEnter().duration() * 20.0;
+        double elapsed = nowTick - plungeStartTick - enterTicks;
+
+        if (elapsed <= 0.0)
+            return pose;
+
+        float alpha = (float) Math.clamp(elapsed / PLUNGE_CAMERA_BLEND_TICKS, 0.0, 1.0);
+        float pitch = PLUNGE_MAX_PITCH * smoothstep(alpha);
+
+        Quaternionf cameraRotation = new Quaternionf(pose.cameraRotation())
+                .rotateX(-pitch * Mth.DEG_TO_RAD)
+                .normalize();
+
+        return new ViewmodelAnimation.Pose(pose.position(), pose.rotation(),
+                pose.cameraPosition(), cameraRotation, pose.cameraFovOffset(),
+                pose.rightArm(), pose.leftArm());
+    }
+
     public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
         switch (phase) {
             case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
@@ -336,7 +364,10 @@ public final class AnimationController {
             }
 
             case GUARD_BASH -> transitionTo(State.GUARD_BASH, nowTick, GUARD_BASH_ENTER_BLEND_TICKS);
-            case PLUNGE -> transitionTo(State.PLUNGE, nowTick, 2.0);
+            case PLUNGE -> {
+                transitionTo(State.PLUNGE, nowTick, 2.0);
+                plungeStartTick = nowTick - elapsedTicks;
+            }
         }
 
         if (phase != Phase.IDLE && elapsedTicks > 0) {
