@@ -47,7 +47,10 @@ public final class GreatswordCombat {
     }
 
     public static void clear(Player player) {
-        CONTROLLERS.remove(player);
+        GreatswordCombatController controller = CONTROLLERS.remove(player);
+        if (controller != null)
+            controller.discardPlunge();
+
         if (player instanceof ServerPlayer serverPlayer) {
             GreatswordMovement.clear(serverPlayer);
             GreatswordGuardRecoil.clear(serverPlayer);

@@ -2,6 +2,7 @@ package com.dh.heavymetal.feature.greatsword.aerial;
 
 import com.dh.heavymetal.feature.greatsword.GreatswordImpactEffects;
 import com.dh.heavymetal.network.DebugHitboxPayload;
+import com.dh.heavymetal.registry.ModDamageTypes;
 import com.dh.heavymetal.util.OrientedBoundingBox;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -32,6 +33,8 @@ public final class PlungeMotion {
     private static final double DAMAGE_PER_BLOCK = 0.15;
     private static final double MAX_DAMAGE_BONUS = 1.5;
     private static final double MAX_IMPACT_DISTANCE = 5.0;
+
+    private static final Map<Mob, PlungeMotion> OWNERS = new IdentityHashMap<>();
 
     private final float baseDamage;
     private final double startY;
@@ -100,7 +103,7 @@ public final class PlungeMotion {
             Mob mob = target.mob;
 
             if (!isValidTarget(player, mob)) {
-                iterator.remove();
+                releaseTarget(iterator, target);
                 continue;
             }
 
@@ -111,7 +114,7 @@ public final class PlungeMotion {
                 target.landingY = mob.getY();
             }
 
-            iterator.remove();
+            releaseTarget(iterator, target);
             if (mob.position().distanceToSqr(impactPosition) > MAX_IMPACT_DISTANCE * MAX_IMPACT_DISTANCE)
                 continue;
             if (!player.hasLineOfSight(mob))
@@ -177,16 +180,33 @@ public final class PlungeMotion {
 
         List<Mob> mobs = player.level().getEntitiesOfClass(Mob.class, broadPhase,
                 mob -> !capturedEntities.contains(mob.getUUID())
+                        && !OWNERS.containsKey(mob)
                         && isValidTarget(player, mob)
                         && box.intersects(mob.getBoundingBox())
                         && player.hasLineOfSight(mob));
 
         for (Mob mob : mobs) {
-            if (!capturedEntities.add(mob.getUUID()))
+            if (capturedEntities.contains(mob.getUUID()))
+                continue;
+            if (OWNERS.putIfAbsent(mob, this) != null)
                 continue;
 
+            capturedEntities.add(mob.getUUID());
             targets.add(new Target(mob));
         }
+    }
+
+    private void releaseTarget(Iterator<Target> iterator, Target target) {
+        OWNERS.remove(target.mob, this);
+        iterator.remove();
+    }
+
+    public void releaseAll() {
+        for (Target target : targets)
+            OWNERS.remove(target.mob, this);
+
+        targets.clear();
+        capturedEntities.clear();
     }
 
     public void tick(ServerPlayer player) {
@@ -200,7 +220,7 @@ public final class PlungeMotion {
             double dx = mob.getX() - player.getX();
             double dz = mob.getZ() - player.getZ();
             if (!isValidTarget(player, mob) || dx * dx + dz * dz > MAX_HORIZONTAL_DISTANCE * MAX_HORIZONTAL_DISTANCE || !player.hasLineOfSight(mob)) {
-                iterator.remove();
+                releaseTarget(iterator, target);
                 continue;
             }
 
@@ -217,7 +237,7 @@ public final class PlungeMotion {
 
             double dy = Math.abs(mob.getY() - player.getY());
             if (dy > MAX_VERTICAL_DISTANCE) {
-                iterator.remove();
+                releaseTarget(iterator, target);
                 continue;
             }
 
@@ -229,8 +249,7 @@ public final class PlungeMotion {
     private static boolean hurtTarget(ServerPlayer player, Mob mob, float damage) {
         float previousHealth = mob.getHealth();
         float previousAbsorption = mob.getAbsorptionAmount();
-
-        if (!mob.hurt(player.damageSources().playerAttack(player), damage))
+        if (!mob.hurt(ModDamageTypes.plunge(player), damage))
             return false;
 
         return mob.getHealth() < previousHealth || mob.getAbsorptionAmount() < previousAbsorption;

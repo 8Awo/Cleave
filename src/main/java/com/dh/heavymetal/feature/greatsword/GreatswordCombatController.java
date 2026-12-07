@@ -125,6 +125,14 @@ public final class GreatswordCombatController {
             finishRecovery(player);
     }
 
+    void discardPlunge() {
+        if (plungeMotion == null)
+            return;
+
+        plungeMotion.releaseAll();
+        plungeMotion = null;
+    }
+
     private void tickPlunge(ServerPlayer player) {
         if (!GreatswordCombat.canAttack(player) || player.getMainHandItem() != weapon || !GreatswordEnchantments.hasPlungeAttack(player)) {
             finishRecovery(player);
@@ -324,6 +332,8 @@ public final class GreatswordCombatController {
 
     private void finishRecovery(ServerPlayer player) {
         AerialMotion.cancelPlungePreparation(player);
+        discardPlunge();
+
         plungeMotion = null;
 
         state = State.IDLE;
