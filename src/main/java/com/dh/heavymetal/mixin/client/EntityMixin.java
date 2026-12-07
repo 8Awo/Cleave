@@ -35,6 +35,9 @@ public abstract class EntityMixin {
         if (!((Object) this instanceof LocalPlayer player))
             return delta;
 
+        if (HeavyMetalClient.isPlungePitchLocked(player))
+            return 0.0;
+
         GreatswordAim anchor = HeavyMetalClient.getRotationAnchor(player);
         if (anchor == null)
             return delta;
