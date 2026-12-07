@@ -22,6 +22,7 @@ public final class GreatswordCombatController {
     public static final int PLUNGE_BUFFER_TICK = GreatswordAttack.AERIAL.getSwingStartTick();
     public static final int PLUNGE_CHAIN_TICK = GreatswordAttack.AERIAL.getSwingEndTick();
 
+    private static final int PLUNGE_WINDUP_TICKS = 11;
     private static final int PLUNGE_RECOVERY_TICKS = 24;
     private static final int PLUNGE_TIMEOUT_TICKS = 100;
 
@@ -29,6 +30,7 @@ public final class GreatswordCombatController {
         IDLE,
         ATTACK,
         RECOVERY,
+        PLUNGE_WINDUP,
         PLUNGE,
         PLUNGE_RECOVERY
     }
@@ -49,7 +51,7 @@ public final class GreatswordCombatController {
         if (state == State.IDLE)
             return;
 
-        if (state == State.PLUNGE || state == State.PLUNGE_RECOVERY) {
+        if (state == State.PLUNGE_WINDUP || state == State.PLUNGE || state == State.PLUNGE_RECOVERY) {
             tickPlunge(player);
             return;
         }
@@ -108,28 +110,52 @@ public final class GreatswordCombatController {
         }
 
         int elapsed = player.tickCount - startTick;
-        if (state == State.PLUNGE) {
-            if (player.onGround()) {
-                state = State.PLUNGE_RECOVERY;
-                startTick = player.tickCount;
-                return;
-            }
-
-            if (elapsed >= PLUNGE_TIMEOUT_TICKS || player.isInWater() || player.isInLava() || player.isPassenger() || player.isFallFlying() || player.onClimbable())
+        if (state == State.PLUNGE_RECOVERY) {
+            if (elapsed >= PLUNGE_RECOVERY_TICKS)
                 finishRecovery(player);
 
             return;
         }
 
-        if (elapsed >= PLUNGE_RECOVERY_TICKS)
+        if (player.isInWater() || player.isInLava() || player.isPassenger() || player.isFallFlying() || player.onClimbable() || player.getAbilities().flying || player.isNoGravity()) {
+            finishRecovery(player);
+            return;
+        }
+
+        if (state == State.PLUNGE_WINDUP) {
+            if (player.onGround()) {
+                finishRecovery(player);
+                return;
+            }
+
+            if (elapsed >= PLUNGE_WINDUP_TICKS) {
+                if (!AerialMotion.releasePlunge(player)) {
+                    finishRecovery(player);
+                    return;
+                }
+
+                state = State.PLUNGE;
+                startTick = player.tickCount;
+            }
+
+            return;
+        }
+
+        if (player.onGround()) {
+            state = State.PLUNGE_RECOVERY;
+            startTick = player.tickCount;
+            return;
+        }
+
+        if (elapsed >= PLUNGE_TIMEOUT_TICKS)
             finishRecovery(player);
     }
 
     private boolean tryStartPlunge(ServerPlayer player) {
-        if (!AerialMotion.tryStartPlunge(player))
+        if (!AerialMotion.tryPreparePlunge(player))
             return false;
 
-        state = State.PLUNGE;
+        state = State.PLUNGE_WINDUP;
         startTick = player.tickCount;
         attackQueued = false;
         rotationAnchor = null;
@@ -180,7 +206,7 @@ public final class GreatswordCombatController {
     }
 
     public double getMovementMultiplier(ServerPlayer player) {
-        if (state == State.PLUNGE)
+        if (state == State.PLUNGE_WINDUP || state == State.PLUNGE)
             return 0.2;
         if (state == State.PLUNGE_RECOVERY)
             return 0.5;
@@ -199,7 +225,7 @@ public final class GreatswordCombatController {
             }
 
             case RECOVERY -> elapsed < attack.recoveryTicks / 2 ? RECOVERY_MOVEMENT : 1.0;
-            case PLUNGE -> 0.2;
+            case PLUNGE_WINDUP, PLUNGE -> 0.2;
             case PLUNGE_RECOVERY -> 0.5;
             case IDLE -> 1.0;
         };
@@ -234,7 +260,7 @@ public final class GreatswordCombatController {
                     attackQueued = true;
             }
 
-            case PLUNGE, PLUNGE_RECOVERY -> {
+            case PLUNGE_WINDUP, PLUNGE, PLUNGE_RECOVERY -> {
             }
 
             case RECOVERY -> {

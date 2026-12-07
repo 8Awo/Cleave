@@ -31,7 +31,7 @@ public final class AerialMotion {
     private static final float MAX_ATTACK_FALL_DISTANCE = 10F;
     private static final double PLUNGE_VELOCITY = -0.9;
 
-    public static boolean tryStartPlunge(ServerPlayer player) {
+    public static boolean tryPreparePlunge(ServerPlayer player) {
         State state = STATES.get(player);
         if (state == null || state.plungeUsed)
             return false;
@@ -43,6 +43,30 @@ public final class AerialMotion {
             return false;
 
         state.plungeUsed = true;
+        state.plungePreparing = true;
+        state.active = false;
+
+        setGravityMultiplier(player, 0.0);
+
+        Vec3 velocity = player.getDeltaMovement();
+        player.setDeltaMovement(velocity.x * 0.2, 0.0, velocity.z * 0.2);
+        player.hasImpulse = true;
+        player.hurtMarked = true;
+
+        return true;
+    }
+
+    public static boolean releasePlunge(ServerPlayer player) {
+        State state = STATES.get(player);
+        if (state == null || !state.plungePreparing)
+            return false;
+        if (!isValid(player) || player.onGround())
+            return false;
+        if (player.getMainHandItem() != state.weapon)
+            return false;
+        if (!GreatswordEnchantments.hasPlungeAttack(player))
+            return false;
+
         stop(player, state);
 
         Vec3 velocity = player.getDeltaMovement();
@@ -59,6 +83,7 @@ public final class AerialMotion {
         final int startTick;
         final ItemStack weapon;
         boolean plungeUsed;
+        boolean plungePreparing;
 
         boolean active = true;
 
@@ -75,6 +100,13 @@ public final class AerialMotion {
 
         if (!player.isAlive() || player.onGround()) {
             clear(player);
+            return;
+        }
+
+        if (state.plungePreparing) {
+            if (!isValid(player) || player.getMainHandItem() != state.weapon)
+                stop(player, state);
+
             return;
         }
 
@@ -119,7 +151,15 @@ public final class AerialMotion {
 
     private static void stop(LivingEntity entity, State state) {
         state.active = false;
+        state.plungePreparing = false;
+
         setGravityMultiplier(entity, 1.0);
+    }
+
+    public static void cancelPlungePreparation(ServerPlayer player) {
+        State state = STATES.get(player);
+        if (state != null && state.plungePreparing)
+            stop(player, state);
     }
 
     public static void clear(LivingEntity entity) {
