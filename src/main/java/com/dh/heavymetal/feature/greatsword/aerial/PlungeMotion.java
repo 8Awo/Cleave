@@ -16,7 +16,7 @@ import java.util.*;
 
 public final class PlungeMotion {
     private static final double DESCENT_VELOCITY = -1.2;
-    private static final double MAX_KNOCKBACK_RESISTANCE = 0.8;
+    private static final double MAX_KNOCKBACK_RESISTANCE = 0.95;
     private static final double MAX_HORIZONTAL_DISTANCE = 5.0;
     private static final double MAX_VERTICAL_DISTANCE = 6.0;
 
@@ -33,6 +33,11 @@ public final class PlungeMotion {
     private static final double DAMAGE_PER_BLOCK = 0.15;
     private static final double MAX_DAMAGE_BONUS = 1.5;
     private static final double MAX_IMPACT_DISTANCE = 5.0;
+
+    private static final double IMPACT_WIDTH = 3.0;
+    private static final double IMPACT_LENGTH = 4.0;
+    private static final double IMPACT_UP = 2.0;
+    private static final double IMPACT_DOWN = 0.5;
 
     private static final Map<Mob, PlungeMotion> OWNERS = new IdentityHashMap<>();
 
@@ -69,10 +74,24 @@ public final class PlungeMotion {
     }
 
     private float calculateDamage() {
-        double distance = getFallDistance();
-        double bonus = Math.min(distance * DAMAGE_PER_BLOCK, MAX_DAMAGE_BONUS);
-
+        double bonus = Math.min(getFallDistance() * DAMAGE_PER_BLOCK, MAX_DAMAGE_BONUS);
         return (float) (baseDamage * (1.0 + bonus));
+    }
+
+    private Set<Mob> collectImpactTargets(ServerPlayer player) {
+        Set<Mob> result = new LinkedHashSet<>();
+        for (Target target : targets)
+            result.add(target.mob);
+
+        OrientedBoundingBox box = createImpactHitbox(player);
+        List<Mob> nearby = player.level().getEntitiesOfClass(Mob.class, box.enclosingAABB(), mob -> isValidImpactTarget(player, mob) && box.intersects(mob.getBoundingBox()));
+        for (Mob mob : nearby) {
+            PlungeMotion owner = OWNERS.get(mob);
+            if (owner == null || owner == this)
+                result.add(mob);
+        }
+
+        return result;
     }
 
     public int beginImpact(ServerPlayer player) {
@@ -81,30 +100,35 @@ public final class PlungeMotion {
 
         impactPosition = player.position();
 
-        captureNewTargets(player);
-
+        Set<Mob> impactTargets = collectImpactTargets(player);
         float damage = calculateDamage();
         int hitCount = 0;
 
-        List<Target> impactTargets = List.copyOf(targets);
-        releaseAll();
+        try {
+            for (Mob mob : impactTargets) {
+                if (!isValidImpactTarget(player, mob))
+                    continue;
+                if (mob.position().distanceToSqr(impactPosition) > MAX_IMPACT_DISTANCE * MAX_IMPACT_DISTANCE)
+                    continue;
+                if (!player.hasLineOfSight(mob))
+                    continue;
 
-        for (Target target : impactTargets) {
-            Mob mob = target.mob;
-            if (!isValidTarget(player, mob))
-                continue;
-            if (mob.position().distanceToSqr(impactPosition) > MAX_IMPACT_DISTANCE * MAX_IMPACT_DISTANCE)
-                continue;
-            if (!player.hasLineOfSight(mob))
-                continue;
-
-            if (hurtTarget(player, mob, damage)) {
-                hitCount++;
-                GreatswordImpactEffects.spawn(player, mob.getBoundingBox());
+                if (hurtTarget(player, mob, damage)) {
+                    hitCount++;
+                    GreatswordImpactEffects.spawn(player, mob.getBoundingBox());
+                }
             }
+        } finally {
+            releaseAll();
         }
 
         return hitCount;
+    }
+
+    private static OrientedBoundingBox createImpactHitbox(ServerPlayer player) {
+        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+        Vec3 center = player.position().add(forward.scale(IMPACT_LENGTH * 0.5)).add(0.0, (IMPACT_UP - IMPACT_DOWN) * 0.5, 0.0);
+        return OrientedBoundingBox.fromYaw(center, player.getYRot(), IMPACT_WIDTH, IMPACT_UP + IMPACT_DOWN, IMPACT_LENGTH);
     }
 
     private static void applyMotion(ServerPlayer player, Mob mob) {
@@ -146,6 +170,14 @@ public final class PlungeMotion {
                 && !mob.isPassenger()
                 && !mob.onClimbable()
                 && mob.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < MAX_KNOCKBACK_RESISTANCE;
+    }
+
+    private static boolean isValidImpactTarget(ServerPlayer player, Mob mob) {
+        return mob.isAlive()
+                && !mob.isRemoved()
+                && mob.level() == player.level()
+                && mob.isAttackable()
+                && !player.isAlliedTo(mob);
     }
 
     public static PlungeMotion capture(ServerPlayer player) {
