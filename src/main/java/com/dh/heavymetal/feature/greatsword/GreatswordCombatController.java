@@ -1,6 +1,7 @@
 package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
+import com.dh.heavymetal.feature.greatsword.aerial.PlungeMotion;
 import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.network.CombatStatePayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
@@ -20,7 +21,7 @@ public final class GreatswordCombatController {
     private static final double RECOVERY_MOVEMENT = 0.85;
 
     public static final int PLUNGE_BUFFER_TICK = GreatswordAttack.AERIAL.getSwingStartTick();
-    public static final int PLUNGE_CHAIN_TICK = GreatswordAttack.AERIAL.getSwingEndTick();
+    public static final int PLUNGE_CHAIN_TICK = 20;
 
     private static final int PLUNGE_WINDUP_TICKS = 11;
     private static final int PLUNGE_RECOVERY_TICKS = 24;
@@ -38,6 +39,7 @@ public final class GreatswordCombatController {
     private State state = State.IDLE;
     private GreatswordAttack attack;
     private GreatswordAim rotationAnchor;
+    private PlungeMotion plungeMotion;
 
     private int startTick;
     private boolean attackQueued;
@@ -134,12 +136,16 @@ public final class GreatswordCombatController {
                     return;
                 }
 
+                plungeMotion = PlungeMotion.capture(player);
                 state = State.PLUNGE;
                 startTick = player.tickCount;
             }
 
             return;
         }
+
+        if (plungeMotion != null)
+            plungeMotion.tick(player);
 
         if (player.onGround()) {
             state = State.PLUNGE_RECOVERY;
@@ -284,6 +290,9 @@ public final class GreatswordCombatController {
     }
 
     private void finishRecovery(ServerPlayer player) {
+        AerialMotion.cancelPlungePreparation(player);
+        plungeMotion = null;
+
         state = State.IDLE;
         attack = null;
         weapon = null;
