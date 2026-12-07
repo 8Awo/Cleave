@@ -33,7 +33,7 @@ public final class AnimationController {
     private static final double GUARD_BASH_ENTER_BLEND_TICKS = 2.0;
     private static final double GUARD_BASH_EXIT_BLEND_TICKS = 3.0;
 
-    private static final float PLUNGE_MAX_PITCH = 30.0F;
+    private static final float PLUNGE_MAX_PITCH = 15.0F;
     private static final double PLUNGE_CAMERA_BLEND_TICKS = 20.0;
 
     private static final float PLUNGE_SWAY_AMPLITUDE = 2.5F;
@@ -41,7 +41,6 @@ public final class AnimationController {
     private static final double PLUNGE_SWAY_BLEND_TICKS = 4.0;
 
     private double plungeStartTick;
-
     private State desiredLocomotion = State.IDLE;
 
     private ViewmodelAnimation.Pose returnPose;

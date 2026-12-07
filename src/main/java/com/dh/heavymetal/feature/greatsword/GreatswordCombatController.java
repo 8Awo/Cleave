@@ -49,11 +49,17 @@ public final class GreatswordCombatController {
     private boolean hitExecuted;
     private boolean cancelled;
 
+    private int lastProcessedTick = Integer.MIN_VALUE;
+
     private ItemStack weapon;
 
     public void tick(ServerPlayer player) {
         if (state == State.IDLE)
             return;
+        if (lastProcessedTick == player.tickCount)
+            return;
+
+        lastProcessedTick = player.tickCount;
 
         if (state == State.PLUNGE_WINDUP || state == State.PLUNGE || state == State.PLUNGE_RECOVERY) {
             tickPlunge(player);

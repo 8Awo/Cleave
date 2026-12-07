@@ -28,7 +28,7 @@ public final class AerialMotion {
     private static final int SUSPEND_TICKS = GreatswordAttack.AERIAL.getSwingEndTick() + 2;
     private static final int RESTORE_TICKS = 6;
 
-    private static final float MAX_ATTACK_FALL_DISTANCE = 10F;
+    public static final float MAX_ATTACK_FALL_DISTANCE = 10.0F;
     private static final double PLUNGE_VELOCITY = -0.9;
 
     public static boolean tryPreparePlunge(ServerPlayer player) {

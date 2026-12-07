@@ -4,6 +4,7 @@ import com.dh.heavymetal.HeavyMetal;
 import com.dh.heavymetal.client.HeavyMetalClient;
 import com.dh.heavymetal.feature.greatsword.GreatswordAttack;
 import com.dh.heavymetal.feature.greatsword.GreatswordTwoHanded;
+import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -63,7 +64,7 @@ public final class GreatswordCombatHud {
         int secondReadyTick = GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS;
 
         boolean hasAerial = GreatswordEnchantments.hasAerialAttack(player);
-        boolean aerialUnavailable = hasAerial && !player.onGround() && (HeavyMetalClient.hasUsedAerialAttack() || player.fallDistance > 1.5F);
+        boolean aerialUnavailable = hasAerial && !player.onGround() && (HeavyMetalClient.hasUsedAerialAttack() || player.fallDistance > AerialMotion.MAX_ATTACK_FALL_DISTANCE);
 
         return switch (HeavyMetalClient.getCombatPhase()) {
             case IDLE -> aerialUnavailable ? 0.0F : 1.0F;

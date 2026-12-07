@@ -229,16 +229,21 @@ public final class HeavyMetalClient {
             return;
 
         LocalPlayer player = Minecraft.getInstance().player;
-        if (isPlungePitchLocked(player)) {
-            float elapsed = player.tickCount - combatPhaseTick - 1.0F + partialTick;
-            event.setPitch(samplePlungePitch(elapsed));
-        }
+        event.setPitch(getBaseCameraPitch(player, event.getPitch(), partialTick));
 
         CameraImpulse.Offset camera = CAMERA_IMPULSE.sample();
         GuardImpact.Offset guard = GUARD_IMPACT.sample();
         CameraImpulse.Offset combined = new CameraImpulse.Offset(camera.pitch() + guard.pitch() * 0.25F, camera.roll() + guard.roll() * 0.2F);
 
         GreatswordCameraAnimator.applyRotation(event, pose, combined, combatPhase == Phase.PLUNGE);
+    }
+
+    public static float getBaseCameraPitch(LocalPlayer player, float vanillaPitch, float partialTick) {
+        if (!isPlungePitchLocked(player))
+            return vanillaPitch;
+
+        float elapsed = player.tickCount - combatPhaseTick - 1.0F + partialTick;
+        return samplePlungePitch(elapsed);
     }
 
     @SubscribeEvent

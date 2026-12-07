@@ -3,6 +3,8 @@ package com.dh.heavymetal.mixin.client;
 import com.dh.heavymetal.client.HeavyMetalClient;
 import com.dh.heavymetal.client.animation.ViewmodelAnimation;
 import net.minecraft.client.Camera;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
@@ -21,7 +23,7 @@ public abstract class CameraMixin {
 
     @Inject(method = "setup", at = @At("RETURN"))
     private void heavyMetal$applyCameraPosition(BlockGetter level, Entity entity, boolean detached, boolean thirdPersonReverse, float partialTick, CallbackInfo ci) {
-        if (detached)
+        if (detached || !(entity instanceof LocalPlayer player))
             return;
 
         Camera camera = (Camera) (Object) this;
@@ -29,7 +31,10 @@ public abstract class CameraMixin {
         if (pose == null)
             return;
 
-        Quaternionf baseRotation = new Quaternionf(camera.rotation()).mul(new Quaternionf(pose.cameraRotation()).invert());
+        float yaw = player.getViewYRot(partialTick);
+        float pitch = HeavyMetalClient.getBaseCameraPitch(player, player.getViewXRot(partialTick), partialTick);
+        Quaternionf baseRotation = new Quaternionf().rotationYXZ(Mth.PI - yaw * Mth.DEG_TO_RAD, -pitch * Mth.DEG_TO_RAD, 0.0F);
+
         Vector3f offset = new Vector3f(pose.cameraPosition());
         baseRotation.transform(offset);
 

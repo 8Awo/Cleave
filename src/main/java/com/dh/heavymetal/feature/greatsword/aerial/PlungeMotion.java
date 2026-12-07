@@ -17,6 +17,7 @@ public final class PlungeMotion {
     private static final double DESCENT_VELOCITY = -1.2;
     private static final double MAX_KNOCKBACK_RESISTANCE = 0.8;
     private static final double MAX_HORIZONTAL_DISTANCE = 5.0;
+    private static final double MAX_VERTICAL_DISTANCE = 6.0;
 
     private static final double HITBOX_WIDTH = 3.0;
     private static final double HITBOX_LENGTH = 4.0;
@@ -117,7 +118,7 @@ public final class PlungeMotion {
                 continue;
 
             float damage = calculateDamage(target);
-            if (mob.hurt(player.damageSources().playerAttack(player), damage))
+            if (hurtTarget(player, mob, damage))
                 GreatswordImpactEffects.spawn(player, mob.getBoundingBox());
         }
     }
@@ -190,6 +191,7 @@ public final class PlungeMotion {
 
     public void tick(ServerPlayer player) {
         captureNewTargets(player);
+
         Iterator<Target> iterator = targets.iterator();
         while (iterator.hasNext()) {
             Target target = iterator.next();
@@ -213,8 +215,24 @@ public final class PlungeMotion {
                 continue;
             }
 
+            double dy = Math.abs(mob.getY() - player.getY());
+            if (dy > MAX_VERTICAL_DISTANCE) {
+                iterator.remove();
+                continue;
+            }
+
             if (!player.onGround())
                 applyMotion(player, mob);
         }
+    }
+
+    private static boolean hurtTarget(ServerPlayer player, Mob mob, float damage) {
+        float previousHealth = mob.getHealth();
+        float previousAbsorption = mob.getAbsorptionAmount();
+
+        if (!mob.hurt(player.damageSources().playerAttack(player), damage))
+            return false;
+
+        return mob.getHealth() < previousHealth || mob.getAbsorptionAmount() < previousAbsorption;
     }
 }
