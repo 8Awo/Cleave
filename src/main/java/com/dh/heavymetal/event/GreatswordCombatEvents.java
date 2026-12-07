@@ -59,7 +59,7 @@ public final class GreatswordCombatEvents {
         if (!(event.getEntity() instanceof ServerPlayer player))
             return;
 
-        if (GreatswordCombat.resolvePlungeLanding(player))
+        if (GreatswordCombat.tryNegatePlungeFall(player))
             event.setCanceled(true);
     }
 

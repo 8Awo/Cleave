@@ -7,6 +7,7 @@ import com.dh.heavymetal.network.CombatStatePayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class GreatswordCombatController {
@@ -28,6 +29,9 @@ public final class GreatswordCombatController {
     private static final int PLUNGE_WINDUP_TICKS = 12;
     public static final int PLUNGE_RECOVERY_TICKS = 34;
     private static final int PLUNGE_TIMEOUT_TICKS = 100;
+
+    private boolean plungeLandingHit;
+    private Vec3 plungeLandingPosition;
 
     private enum State {
         IDLE,
@@ -203,23 +207,43 @@ public final class GreatswordCombatController {
                 && !player.isNoGravity();
     }
 
-    public boolean resolvePlungeLanding(ServerPlayer player) {
+    private boolean resolvePlungeLanding(ServerPlayer player) {
         if (state != State.PLUNGE || plungeMotion == null)
             return false;
-        if (!player.onGround() || !canContinuePlunge(player) || !isValidPlungeEnvironment(player))
+        if (!canContinuePlunge(player) || !isValidPlungeEnvironment(player))
             return false;
 
         state = State.PLUNGE_RECOVERY;
         startTick = player.tickCount;
 
         int hitCount = plungeMotion.beginImpact(player);
+        plungeLandingHit = hitCount > 0;
+        plungeLandingPosition = player.position();
+
         GreatswordSounds.playPlungeImpact(player, plungeMotion.getFallDistance());
         GreatswordImpactEffects.spawnPlungeImpact(player);
 
         discardPlunge();
         sendPhase(player, CombatStatePayload.Phase.PLUNGE_RECOVERY);
 
-        return hitCount > 0;
+        return plungeLandingHit;
+    }
+
+    public boolean tryNegatePlungeFall(ServerPlayer player) {
+        if (state == State.PLUNGE)
+            resolvePlungeLanding(player);
+
+        if (state != State.PLUNGE_RECOVERY || !plungeLandingHit || plungeLandingPosition == null)
+            return false;
+
+        int elapsed = player.tickCount - startTick;
+        if (elapsed > 1 || player.position().distanceToSqr(plungeLandingPosition) > 0.25)
+            return false;
+
+        plungeLandingHit = false;
+        plungeLandingPosition = null;
+
+        return true;
     }
 
     private boolean tryStartPlunge(ServerPlayer player) {
@@ -230,6 +254,8 @@ public final class GreatswordCombatController {
         startTick = player.tickCount;
         attackQueued = false;
         rotationAnchor = null;
+        plungeLandingHit = false;
+        plungeLandingPosition = null;
 
         sendPhase(player, CombatStatePayload.Phase.PLUNGE);
 
@@ -370,6 +396,8 @@ public final class GreatswordCombatController {
         hitExecuted = false;
         cancelled = false;
         swingSoundPlayed = false;
+        plungeLandingHit = false;
+        plungeLandingPosition = null;
 
         sendPhase(player, CombatStatePayload.Phase.IDLE);
     }

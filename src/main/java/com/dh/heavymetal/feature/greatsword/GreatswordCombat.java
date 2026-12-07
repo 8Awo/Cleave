@@ -46,9 +46,9 @@ public final class GreatswordCombat {
         GreatswordMovement.apply(player, controller.getMovementMultiplier(player));
     }
 
-    public static boolean resolvePlungeLanding(ServerPlayer player) {
+    public static boolean tryNegatePlungeFall(ServerPlayer player) {
         GreatswordCombatController controller = CONTROLLERS.get(player);
-        return controller != null && controller.resolvePlungeLanding(player);
+        return controller != null && controller.tryNegatePlungeFall(player);
     }
 
     public static void clear(Player player) {
