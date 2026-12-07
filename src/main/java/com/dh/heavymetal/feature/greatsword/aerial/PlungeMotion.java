@@ -10,9 +10,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
+import java.util.*;
 
 public final class PlungeMotion {
     private static final double HITBOX_RADIUS = 1.5;
@@ -33,6 +31,7 @@ public final class PlungeMotion {
     private static final double MAX_PULL_SPEED = 0.45;
     private static final double PULL_DEAD_ZONE = 0.15;
 
+    private final Set<UUID> capturedEntities = new HashSet<>();
     private final List<Target> targets = new ArrayList<>();
 
     private static final class Target {
@@ -94,25 +93,31 @@ public final class PlungeMotion {
 
     public static PlungeMotion capture(ServerPlayer player) {
         PlungeMotion motion = new PlungeMotion();
-
-        OrientedBoundingBox box = createHitbox(player);
-        AABB broadPhase = box.enclosingAABB();
-
-        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(broadPhase));
-        List<Mob> mobs = player.level().getEntitiesOfClass(Mob.class, broadPhase, mob -> isValidTarget(player, mob) && box.intersects(mob.getBoundingBox()) && player.hasLineOfSight(mob));
-        for (Mob mob : mobs) {
-            Target target = new Target(mob);
-            motion.targets.add(target);
-
-            applyMotion(player, mob);
-            if (mob.onGround())
-                target.landingY = mob.getY();
-        }
+        motion.tick(player);
 
         return motion;
     }
 
+    private void captureNewTargets(ServerPlayer player) {
+        OrientedBoundingBox box = createHitbox(player);
+        AABB broadPhase = box.enclosingAABB();
+
+        List<Mob> mobs = player.level().getEntitiesOfClass(Mob.class, broadPhase,
+                mob -> !capturedEntities.contains(mob.getUUID())
+                        && isValidTarget(player, mob)
+                        && box.intersects(mob.getBoundingBox())
+                        && player.hasLineOfSight(mob));
+
+        for (Mob mob : mobs) {
+            if (!capturedEntities.add(mob.getUUID()))
+                continue;
+
+            targets.add(new Target(mob));
+        }
+    }
+
     public void tick(ServerPlayer player) {
+        captureNewTargets(player);
         Iterator<Target> iterator = targets.iterator();
         while (iterator.hasNext()) {
             Target target = iterator.next();
@@ -120,9 +125,7 @@ public final class PlungeMotion {
 
             double dx = mob.getX() - player.getX();
             double dz = mob.getZ() - player.getZ();
-            if (!isValidTarget(player, mob)
-                    || dx * dx + dz * dz > MAX_HORIZONTAL_DISTANCE * MAX_HORIZONTAL_DISTANCE
-                    || !player.hasLineOfSight(mob)) {
+            if (!isValidTarget(player, mob) || dx * dx + dz * dz > MAX_HORIZONTAL_DISTANCE * MAX_HORIZONTAL_DISTANCE || !player.hasLineOfSight(mob)) {
                 iterator.remove();
                 continue;
             }
@@ -131,6 +134,9 @@ public final class PlungeMotion {
                 continue;
 
             if (mob.onGround()) {
+                if (!player.onGround())
+                    applyMotion(player, mob);
+
                 target.landingY = mob.getY();
                 continue;
             }
