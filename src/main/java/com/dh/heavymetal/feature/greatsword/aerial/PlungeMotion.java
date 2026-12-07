@@ -45,24 +45,14 @@ public final class PlungeMotion {
 
     private static final class Target {
         final Mob mob;
-        final double startY;
-
-        double landingY = Double.NaN;
+        boolean landed;
 
         Target(Mob mob) {
             this.mob = mob;
-            this.startY = mob.getY();
         }
 
         boolean hasLanded() {
-            return !Double.isNaN(landingY);
-        }
-
-        double getFallDistance() {
-            if (!hasLanded())
-                return 0.0;
-
-            return Math.max(0.0, startY - landingY);
+            return landed;
         }
     }
 
@@ -78,52 +68,43 @@ public final class PlungeMotion {
         return Math.max(0.0, startY - impactPosition.y);
     }
 
-    private float calculateDamage(Target target) {
-        double distance = target.getFallDistance();
+    private float calculateDamage() {
+        double distance = getFallDistance();
         double bonus = Math.min(distance * DAMAGE_PER_BLOCK, MAX_DAMAGE_BONUS);
 
         return (float) (baseDamage * (1.0 + bonus));
     }
 
-    public void beginImpact(ServerPlayer player) {
+    public int beginImpact(ServerPlayer player) {
         if (impactPosition != null)
-            return;
+            return 0;
 
         impactPosition = player.position();
-        tickImpact(player);
-    }
 
-    public void tickImpact(ServerPlayer player) {
-        if (impactPosition == null)
-            return;
+        captureNewTargets(player);
 
-        Iterator<Target> iterator = targets.iterator();
-        while (iterator.hasNext()) {
-            Target target = iterator.next();
+        float damage = calculateDamage();
+        int hitCount = 0;
+
+        List<Target> impactTargets = List.copyOf(targets);
+        releaseAll();
+
+        for (Target target : impactTargets) {
             Mob mob = target.mob;
-
-            if (!isValidTarget(player, mob)) {
-                releaseTarget(iterator, target);
+            if (!isValidTarget(player, mob))
                 continue;
-            }
-
-            if (!target.hasLanded()) {
-                if (!mob.onGround())
-                    continue;
-
-                target.landingY = mob.getY();
-            }
-
-            releaseTarget(iterator, target);
             if (mob.position().distanceToSqr(impactPosition) > MAX_IMPACT_DISTANCE * MAX_IMPACT_DISTANCE)
                 continue;
             if (!player.hasLineOfSight(mob))
                 continue;
 
-            float damage = calculateDamage(target);
-            if (hurtTarget(player, mob, damage))
+            if (hurtTarget(player, mob, damage)) {
+                hitCount++;
                 GreatswordImpactEffects.spawn(player, mob.getBoundingBox());
+            }
         }
+
+        return hitCount;
     }
 
     private static void applyMotion(ServerPlayer player, Mob mob) {
@@ -231,7 +212,7 @@ public final class PlungeMotion {
                 if (!player.onGround())
                     applyMotion(player, mob);
 
-                target.landingY = mob.getY();
+                target.landed = true;
                 continue;
             }
 

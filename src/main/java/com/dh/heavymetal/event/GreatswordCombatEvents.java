@@ -14,6 +14,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
@@ -51,6 +52,15 @@ public final class GreatswordCombatEvents {
     public static void onClone(PlayerEvent.Clone event) {
         GreatswordCombat.clear(event.getOriginal());
         GreatswordCombat.clear(event.getEntity());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onLivingFall(LivingFallEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player))
+            return;
+
+        if (GreatswordCombat.resolvePlungeLanding(player))
+            event.setCanceled(true);
     }
 
     @SubscribeEvent

@@ -25,8 +25,8 @@ public final class GreatswordCombatController {
     public static final int PLUNGE_BUFFER_TICK = GreatswordAttack.AERIAL.getSwingStartTick();
     public static final int PLUNGE_CHAIN_TICK = 20;
 
-    private static final int PLUNGE_WINDUP_TICKS = 11;
-    public static final int PLUNGE_RECOVERY_TICKS = 29;
+    private static final int PLUNGE_WINDUP_TICKS = 12;
+    public static final int PLUNGE_RECOVERY_TICKS = 34;
     private static final int PLUNGE_TIMEOUT_TICKS = 100;
 
     private enum State {
@@ -134,23 +134,21 @@ public final class GreatswordCombatController {
     }
 
     private void tickPlunge(ServerPlayer player) {
-        if (!GreatswordCombat.canAttack(player) || player.getMainHandItem() != weapon || !GreatswordEnchantments.hasPlungeAttack(player)) {
+        if (!canContinuePlunge(player)) {
             finishRecovery(player);
             return;
         }
 
         int elapsed = player.tickCount - startTick;
-        if (state == State.PLUNGE_RECOVERY) {
-            if (plungeMotion != null)
-                plungeMotion.tickImpact(player);
 
+        if (state == State.PLUNGE_RECOVERY) {
             if (elapsed >= PLUNGE_RECOVERY_TICKS)
                 finishRecovery(player);
 
             return;
         }
 
-        if (player.isInWater() || player.isInLava() || player.isPassenger() || player.isFallFlying() || player.onClimbable() || player.getAbilities().flying || player.isNoGravity()) {
+        if (!isValidPlungeEnvironment(player)) {
             finishRecovery(player);
             return;
         }
@@ -175,26 +173,53 @@ public final class GreatswordCombatController {
             return;
         }
 
-        if (plungeMotion != null)
-            plungeMotion.tick(player);
-
         if (player.onGround()) {
-            state = State.PLUNGE_RECOVERY;
-            startTick = player.tickCount;
-
-            if (plungeMotion != null) {
-                plungeMotion.beginImpact(player);
-                GreatswordSounds.playPlungeImpact(player, plungeMotion.getFallDistance());
-            }
-
-            GreatswordImpactEffects.spawnPlungeImpact(player);
-
-            sendPhase(player, CombatStatePayload.Phase.PLUNGE_RECOVERY);
+            resolvePlungeLanding(player);
             return;
         }
 
-        if (elapsed >= PLUNGE_TIMEOUT_TICKS)
+        if (elapsed >= PLUNGE_TIMEOUT_TICKS) {
             finishRecovery(player);
+            return;
+        }
+
+        if (plungeMotion != null)
+            plungeMotion.tick(player);
+    }
+
+    private boolean canContinuePlunge(ServerPlayer player) {
+        return GreatswordCombat.canAttack(player)
+                && player.getMainHandItem() == weapon
+                && GreatswordEnchantments.hasPlungeAttack(player);
+    }
+
+    private static boolean isValidPlungeEnvironment(ServerPlayer player) {
+        return !player.isInWater()
+                && !player.isInLava()
+                && !player.isPassenger()
+                && !player.isFallFlying()
+                && !player.onClimbable()
+                && !player.getAbilities().flying
+                && !player.isNoGravity();
+    }
+
+    public boolean resolvePlungeLanding(ServerPlayer player) {
+        if (state != State.PLUNGE || plungeMotion == null)
+            return false;
+        if (!player.onGround() || !canContinuePlunge(player) || !isValidPlungeEnvironment(player))
+            return false;
+
+        state = State.PLUNGE_RECOVERY;
+        startTick = player.tickCount;
+
+        int hitCount = plungeMotion.beginImpact(player);
+        GreatswordSounds.playPlungeImpact(player, plungeMotion.getFallDistance());
+        GreatswordImpactEffects.spawnPlungeImpact(player);
+
+        discardPlunge();
+        sendPhase(player, CombatStatePayload.Phase.PLUNGE_RECOVERY);
+
+        return hitCount > 0;
     }
 
     private boolean tryStartPlunge(ServerPlayer player) {
