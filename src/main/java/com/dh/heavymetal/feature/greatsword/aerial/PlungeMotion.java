@@ -5,8 +5,11 @@ import com.dh.heavymetal.registry.ModDamageTypes;
 import com.dh.heavymetal.util.OrientedBoundingBox;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -153,9 +156,10 @@ public final class PlungeMotion {
         impactPosition = player.position();
 
         Set<Mob> impactTargets = collectImpactTargets(player);
-        float damage = calculateDamage();
-        int hitCount = 0;
+        ItemStack weapon = player.getMainHandItem();
+        DamageSource source = ModDamageTypes.plunge(player);
 
+        int hitCount = 0;
         try {
             for (Mob mob : impactTargets) {
                 if (!isValidImpactTarget(player, mob))
@@ -165,7 +169,16 @@ public final class PlungeMotion {
                 if (!player.hasLineOfSight(mob))
                     continue;
 
-                if (hurtTarget(player, mob, damage)) {
+                if (weapon.isEmpty() || player.getMainHandItem() != weapon)
+                    break;
+
+                float enchantedDamage = EnchantmentHelper.modifyDamage(player.serverLevel(), weapon, mob, source, baseDamage);
+                float damage = calculateDamage(enchantedDamage);
+
+                if (!Float.isFinite(damage) || damage <= 0.0F)
+                    continue;
+
+                if (hurtTarget(mob, source, damage)) {
                     hitCount++;
                     GreatswordImpactEffects.spawn(player, mob.getBoundingBox());
                 }
@@ -276,15 +289,15 @@ public final class PlungeMotion {
                 && !player.isAlliedTo(mob);
     }
 
-    private float calculateDamage() {
+    private float calculateDamage(float damage) {
         double bonus = Math.min(getFallDistance() * DAMAGE_PER_BLOCK, MAX_DAMAGE_BONUS);
-        return (float) (baseDamage * (1.0 + bonus));
+        return (float) (damage * (1.0 + bonus));
     }
 
-    private static boolean hurtTarget(ServerPlayer player, Mob mob, float damage) {
+    private static boolean hurtTarget(Mob mob, DamageSource source, float damage) {
         float previousHealth = mob.getHealth();
         float previousAbsorption = mob.getAbsorptionAmount();
-        if (!mob.hurt(ModDamageTypes.plunge(player), damage))
+        if (!mob.hurt(source, damage))
             return false;
 
         return mob.getHealth() < previousHealth || mob.getAbsorptionAmount() < previousAbsorption;

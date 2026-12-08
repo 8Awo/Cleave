@@ -3,6 +3,7 @@ package com.dh.heavymetal.feature.greatsword;
 import com.dh.heavymetal.HeavyMetal;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec3;
@@ -32,7 +33,7 @@ public final class GreatswordKnockback {
         }
     }
 
-    public static boolean hurt(ServerPlayer player, LivingEntity target, GreatswordAttack attack, float damage, GreatswordAim aim, Consumer<LivingEntity> onLaunch) {
+    public static boolean hurt(ServerPlayer player, LivingEntity target, GreatswordAttack attack, DamageSource source, float damage, GreatswordAim aim, Consumer<LivingEntity> onLaunch) {
         float yaw = (aim.yaw() + attack.knockbackAngle) * Mth.DEG_TO_RAD;
         Context previous = CONTEXT.get();
         Context context = new Context(target, attack, yaw);
@@ -41,7 +42,7 @@ public final class GreatswordKnockback {
         float previousAbsorption = target.getAbsorptionAmount();
         CONTEXT.set(context);
         try {
-            boolean accepted = target.hurt(player.damageSources().playerAttack(player), damage);
+            boolean accepted = target.hurt(source, damage);
             if (!accepted)
                 return false;
 

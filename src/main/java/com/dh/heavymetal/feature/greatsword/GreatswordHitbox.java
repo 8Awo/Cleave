@@ -2,9 +2,12 @@ package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.network.DebugHitboxPayload;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -19,18 +22,27 @@ public final class GreatswordHitbox {
 
     public static int attack(ServerPlayer player, GreatswordAttack attack, GreatswordAim aim, Consumer<LivingEntity> onLaunch) {
         Vec3 forward = aim.direction();
+        ItemStack weapon = player.getMainHandItem();
+        DamageSource source = player.damageSources().playerAttack(player);
 
         AABB box = createBox(player, attack, forward);
         PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(box));
+
         List<LivingEntity> targets = player.level().getEntitiesOfClass(LivingEntity.class, box, target -> isValidTarget(player, target, forward));
-
-        float damage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        damage *= attack.damageMultiplier;
-
+        float baseDamage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
         int hitCount = 0;
+
         for (LivingEntity target : targets) {
+            if (weapon.isEmpty() || player.getMainHandItem() != weapon)
+                break;
+
+            float damage = EnchantmentHelper.modifyDamage(player.serverLevel(), weapon, target, source, baseDamage);
+            damage *= attack.damageMultiplier;
+            if (!Float.isFinite(damage) || damage <= 0.0F)
+                continue;
+
             AABB targetBox = target.getBoundingBox();
-            if (!GreatswordKnockback.hurt(player, target, attack, damage, aim, onLaunch))
+            if (!GreatswordKnockback.hurt(player, target, attack, source, damage, aim, onLaunch))
                 continue;
 
             hitCount++;

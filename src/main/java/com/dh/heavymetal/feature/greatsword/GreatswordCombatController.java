@@ -7,6 +7,7 @@ import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.network.CombatStatePayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -103,6 +104,13 @@ public final class GreatswordCombatController {
         }
     }
 
+    private void consumeAttackDurability(ServerPlayer player) {
+        if (weapon == null || weapon.isEmpty() || player.getMainHandItem() != weapon)
+            return;
+
+        weapon.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+    }
+
     public void tick(ServerPlayer player) {
         if (state == State.IDLE)
             return;
@@ -153,8 +161,7 @@ public final class GreatswordCombatController {
         if (!hitExecuted && elapsed >= attack.hitTick) {
             hitExecuted = true;
             if (!cancelled) {
-                if (attack == GreatswordAttack.RISING
-                        && (!player.onGround() || !AerialMotion.isValidEnvironment(player))) {
+                if (attack == GreatswordAttack.RISING && (!player.onGround() || !AerialMotion.isValidEnvironment(player))) {
                     finishRecovery(player);
                     return;
                 }
@@ -175,6 +182,7 @@ public final class GreatswordCombatController {
                         launchRising(player);
 
                     onSuccessfulHit(player, hitCount);
+                    consumeAttackDurability(player);
                 }
             }
         }
@@ -422,7 +430,10 @@ public final class GreatswordCombatController {
         state = State.PLUNGE_RECOVERY;
         startTick = player.tickCount;
 
-        plungeHitPosition = plungeMotion.beginImpact(player) > 0 ? player.position() : null;
+        int hitCount = plungeMotion.beginImpact(player);
+        plungeHitPosition = hitCount > 0 ? player.position() : null;
+        if (hitCount > 0)
+            consumeAttackDurability(player);
 
         GreatswordSounds.playPlungeImpact(player, plungeMotion.getFallDistance());
         GreatswordImpactEffects.spawnPlungeImpact(player);
