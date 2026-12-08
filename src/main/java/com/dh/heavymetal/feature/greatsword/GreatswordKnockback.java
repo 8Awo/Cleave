@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID)
 public final class GreatswordKnockback {
     private static final ThreadLocal<Context> CONTEXT = new ThreadLocal<>();
-    private static final double MIN_RISING_VELOCITY = 1.0;
+    private static final double MIN_RISING_VELOCITY = 0.75;
 
     private static final class Context {
         final LivingEntity target;

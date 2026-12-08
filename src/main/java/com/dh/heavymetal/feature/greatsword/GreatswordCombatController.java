@@ -175,6 +175,9 @@ public final class GreatswordCombatController {
         if (!cancelled && attack == GreatswordAttack.RISING && attackQueued && elapsed >= RISING_CHAIN_TICK) {
             attackQueued = false;
             if (risingLaunched && !player.onGround() && AerialMotion.start(player)) {
+                if (risingMotion != null)
+                    risingMotion.beginAerial(player);
+
                 startAttack(player, GreatswordAttack.AERIAL);
                 return;
             }
