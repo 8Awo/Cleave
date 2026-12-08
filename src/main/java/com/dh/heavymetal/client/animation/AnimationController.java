@@ -157,8 +157,12 @@ public final class AnimationController {
             case ATTACK_02 -> startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
             case AERIAL_ATTACK -> {
                 boolean chained = (state == State.ATTACK || state == State.RECOVERY) && attackIndex == 2;
+                boolean fromRising = state == State.ATTACK && attackIndex == 4;
+
                 ViewmodelAnimation.Clip clip = chained ? clips.aerialAttackCombo() : clips.aerialAttack();
-                startAttack(3, clip, nowTick, chained ? 3.0 : 2.0);
+                double blendTicks = fromRising ? 4.0 : chained ? 3.0 : 2.0;
+
+                startAttack(3, clip, nowTick, blendTicks);
             }
             case RECOVERY_01, RECOVERY_02 -> {
                 attackIndex = phase == Phase.RECOVERY_01 ? 1 : 2;

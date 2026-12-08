@@ -42,6 +42,8 @@ public final class HeavyMetalClient {
     private static final double MAX_LIFT_VELOCITY = 0.08;
 
     private static final int PLUNGE_LOOK_BLEND_TICKS = 16;
+    private static final int RISING_LIFT_BLEND_TICKS = 5;
+    private static int aerialLiftDuration = LIFT_BLEND_TICKS;
 
     private static LocalPlayer controllerPlayer;
     private static AnimationController controller;
@@ -122,7 +124,8 @@ public final class HeavyMetalClient {
         combatPhaseTick = 0;
         guardBashStartTick = -1;
         aerialAttackUsed = false;
-        aerialLiftTick = LIFT_BLEND_TICKS;
+        aerialLiftDuration = LIFT_BLEND_TICKS;
+        aerialLiftTick = aerialLiftDuration;
         aerialLiftTarget = 0.0;
 
         rotationAnchor = null;
@@ -220,6 +223,7 @@ public final class HeavyMetalClient {
         if (phase == Phase.PLUNGE)
             plungeStartPitch = player.getXRot();
 
+        boolean fromRising = combatPhase == Phase.RISING_ATTACK;
         rotationAnchor = null;
         combatPhase = phase;
         combatPhaseTick = player.tickCount;
@@ -228,7 +232,7 @@ public final class HeavyMetalClient {
             guardBashStartTick = player.tickCount;
         if (phase == Phase.AERIAL_ATTACK) {
             aerialAttackUsed = true;
-            startAerialLift(player);
+            startAerialLift(player, fromRising);
         }
 
         if (controller != null)
@@ -307,15 +311,16 @@ public final class HeavyMetalClient {
         return aerialAttackUsed;
     }
 
-    private static void startAerialLift(LocalPlayer player) {
+    private static void startAerialLift(LocalPlayer player, boolean fromRising) {
         if (player.onGround())
             return;
 
         Vec3 velocity = player.getDeltaMovement();
+        aerialLiftDuration = fromRising ? RISING_LIFT_BLEND_TICKS : LIFT_BLEND_TICKS;
         aerialLiftTarget = Math.clamp(velocity.y * 0.5, MIN_LIFT_VELOCITY, MAX_LIFT_VELOCITY);
         aerialLiftTick = 0;
 
-        if (velocity.y < 0.025)
+        if (!fromRising && velocity.y < 0.025)
             player.setDeltaMovement(velocity.x, 0.025, velocity.z);
     }
 

@@ -35,7 +35,7 @@ public final class GreatswordCombatController {
     private static final int PLUNGE_TIMEOUT_TICKS = 100;
 
     public static final int RISING_BUFFER_TICK = GreatswordAttack.RISING.hitTick;
-    public static final int RISING_CHAIN_TICK = 20;
+    public static final int RISING_CHAIN_TICK = 24;
 
     private static final double RISING_VELOCITY = 0.95;
     private boolean risingLaunched;
