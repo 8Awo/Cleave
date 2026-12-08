@@ -51,6 +51,8 @@ public final class PlungeMotion {
     private static final double COMBO_CAPTURE_RANGE = 3.0;
     private static final double COMBO_CAPTURE_HEIGHT = 2.5;
 
+    private static final double MAX_DENSITY_DISTANCE = 5.0;
+
     private static final Map<Mob, PlungeMotion> OWNERS = new IdentityHashMap<>();
 
     private final float baseDamage;
@@ -174,7 +176,10 @@ public final class PlungeMotion {
                     break;
 
                 float enchantedDamage = EnchantmentHelper.modifyDamage(player.serverLevel(), weapon, mob, source, baseDamage);
+                float densityBonus = EnchantmentHelper.modifyFallBasedDamage(player.serverLevel(), weapon, mob, source, 0.0F);
+
                 float damage = calculateDamage(enchantedDamage);
+                damage += densityBonus * (float) Math.min(getFallDistance(), MAX_DENSITY_DISTANCE);
 
                 if (!Float.isFinite(damage) || damage <= 0.0F)
                     continue;

@@ -66,9 +66,4 @@ public class GreatswordItem extends SwordItem {
         super.appendHoverText(stack, context, tooltip, flag);
         tooltip.add(Component.translatable("tooltip.heavy_metal.two_handed").withStyle(ChatFormatting.GRAY));
     }
-
-    @Override
-    public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
-        return enchantment.is(Enchantments.WIND_BURST) || super.supportsEnchantment(stack, enchantment);
-    }
 }
