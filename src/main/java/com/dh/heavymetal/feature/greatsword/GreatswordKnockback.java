@@ -6,6 +6,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -23,20 +24,27 @@ public final class GreatswordKnockback {
         final GreatswordAttack attack;
         final double directionX;
         final double directionZ;
+        final float enchantmentKnockback;
 
         LivingKnockBackEvent event;
-        Context(LivingEntity target, GreatswordAttack attack, float yaw) {
+        Context(LivingEntity target, GreatswordAttack attack, float yaw, float enchantmentKnockback) {
             this.target = target;
             this.attack = attack;
             this.directionX = -Mth.sin(yaw);
             this.directionZ = Mth.cos(yaw);
+            this.enchantmentKnockback = enchantmentKnockback;
         }
     }
 
     public static boolean hurt(ServerPlayer player, LivingEntity target, GreatswordAttack attack, DamageSource source, float damage, GreatswordAim aim, Consumer<LivingEntity> onLaunch) {
         float yaw = (aim.yaw() + attack.knockbackAngle) * Mth.DEG_TO_RAD;
         Context previous = CONTEXT.get();
-        Context context = new Context(target, attack, yaw);
+        float knockback = EnchantmentHelper.modifyKnockback(player.serverLevel(), player.getMainHandItem(), target, source, 0.0F);
+        if (!Float.isFinite(knockback))
+            knockback = 0.0F;
+
+        knockback = Math.max(0.0F, knockback);
+        Context context = new Context(target, attack, yaw, knockback);
 
         float previousHealth = target.getHealth();
         float previousAbsorption = target.getAbsorptionAmount();
@@ -72,7 +80,8 @@ public final class GreatswordKnockback {
 
         context.event = event;
 
-        event.setStrength(event.getStrength() * context.attack.knockbackMultiplier);
+        float strength = event.getStrength() + context.enchantmentKnockback * 0.5F;
+        event.setStrength(strength * context.attack.knockbackMultiplier);
         event.setRatioX(-context.directionX);
         event.setRatioZ(-context.directionZ);
     }

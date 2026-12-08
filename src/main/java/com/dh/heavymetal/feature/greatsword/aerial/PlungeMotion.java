@@ -1,6 +1,7 @@
 package com.dh.heavymetal.feature.greatsword.aerial;
 
 import com.dh.heavymetal.feature.greatsword.GreatswordImpactEffects;
+import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.registry.ModDamageTypes;
 import com.dh.heavymetal.util.OrientedBoundingBox;
 import net.minecraft.server.level.ServerPlayer;
@@ -179,6 +180,8 @@ public final class PlungeMotion {
                     continue;
 
                 if (hurtTarget(mob, source, damage)) {
+                    GreatswordEnchantments.applyFireAspect(player, weapon, mob, source);
+
                     hitCount++;
                     GreatswordImpactEffects.spawn(player, mob.getBoundingBox());
                 }

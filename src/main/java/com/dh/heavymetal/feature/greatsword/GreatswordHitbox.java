@@ -1,5 +1,6 @@
 package com.dh.heavymetal.feature.greatsword;
 
+import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.network.DebugHitboxPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -44,6 +45,8 @@ public final class GreatswordHitbox {
             AABB targetBox = target.getBoundingBox();
             if (!GreatswordKnockback.hurt(player, target, attack, source, damage, aim, onLaunch))
                 continue;
+
+            GreatswordEnchantments.applyFireAspect(player, weapon, target, source);
 
             hitCount++;
             GreatswordImpactEffects.spawn(player, targetBox);
