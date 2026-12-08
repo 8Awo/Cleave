@@ -160,8 +160,14 @@ public final class GreatswordCombatController {
                 if (attack == GreatswordAttack.RISING) {
                     risingMotion = new RisingMotion();
                     hitCount = GreatswordHitbox.attack(player, attack, aim, risingMotion::addTarget);
-                } else {
+                } else
                     hitCount = GreatswordHitbox.attack(player, attack, aim);
+
+                if (hitCount > 0) {
+                    if (attack == GreatswordAttack.RISING)
+                        launchRising(player);
+
+                    onSuccessfulHit(player, hitCount);
                 }
             }
         }
