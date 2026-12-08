@@ -2,6 +2,7 @@ package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.network.DebugHitboxPayload;
+import com.dh.heavymetal.util.OrientedBoundingBox;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,10 +27,11 @@ public final class GreatswordHitbox {
         ItemStack weapon = player.getMainHandItem();
         DamageSource source = player.damageSources().playerAttack(player);
 
-        AABB box = createBox(player, attack, forward);
-        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(box));
+        OrientedBoundingBox box = createBox(player, attack, aim);
+        AABB bounds = box.enclosingAABB();
+        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(bounds));
 
-        List<LivingEntity> targets = player.level().getEntitiesOfClass(LivingEntity.class, box, target -> isValidTarget(player, target, forward));
+        List<LivingEntity> targets = player.level().getEntitiesOfClass(LivingEntity.class, bounds, target -> box.intersects(target.getBoundingBox()) && isValidTarget(player, target, forward));
         float baseDamage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
         int hitCount = 0;
 
@@ -55,18 +57,12 @@ public final class GreatswordHitbox {
         return hitCount;
     }
 
-    public static AABB createBox(ServerPlayer player, GreatswordAttack attack, Vec3 forward) {
-        double halfSize = attack.hitboxSize * 0.5;
-        Vec3 center = player.getEyePosition().add(forward.scale(halfSize));
+    public static OrientedBoundingBox createBox(ServerPlayer player, GreatswordAttack attack, GreatswordAim aim) {
+        Vec3 forward = aim.direction();
+        Vec3 center = player.getEyePosition().add(forward.scale(attack.hitboxLength * 0.5));
+        center = center.add(0.0, -0.5, 0.0);
 
-        return new AABB(
-                center.x - halfSize,
-                center.y - halfSize,
-                center.z - halfSize,
-                center.x + halfSize,
-                center.y + halfSize,
-                center.z + halfSize
-        );
+        return OrientedBoundingBox.fromYaw(center, aim.yaw(), attack.hitboxWidth, attack.hitboxHeight, attack.hitboxLength);
     }
 
     private static boolean isValidTarget(ServerPlayer player, LivingEntity target, Vec3 forward) {
