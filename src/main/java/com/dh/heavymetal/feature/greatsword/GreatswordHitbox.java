@@ -29,7 +29,7 @@ public final class GreatswordHitbox {
 
         OrientedBoundingBox box = createBox(player, attack, aim);
         AABB bounds = box.enclosingAABB();
-        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(bounds));
+        PacketDistributor.sendToPlayer(player, new DebugHitboxPayload(box));
 
         List<LivingEntity> targets = player.level().getEntitiesOfClass(LivingEntity.class, bounds, target -> box.intersects(target.getBoundingBox()) && isValidTarget(player, target, forward));
         float baseDamage = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);

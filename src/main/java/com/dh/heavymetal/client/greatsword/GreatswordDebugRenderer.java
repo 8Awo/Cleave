@@ -1,8 +1,10 @@
 package com.dh.heavymetal.client.greatsword;
 
 import com.dh.heavymetal.HeavyMetal;
+import com.dh.heavymetal.util.OrientedBoundingBox;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -20,11 +22,11 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 public final class GreatswordDebugRenderer {
     private static final int DISPLAY_TICKS = 15;
 
-    private static AABB box;
+    private static OrientedBoundingBox box;
     private static ClientLevel level;
     private static int remainingTicks;
 
-    public static void show(AABB hitbox) {
+    public static void show(OrientedBoundingBox hitbox) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null)
             return;
@@ -67,8 +69,12 @@ public final class GreatswordDebugRenderer {
 
         poseStack.pushPose();
         try {
-            poseStack.translate(-camera.x, -camera.y, -camera.z);
-            LevelRenderer.renderLineBox(poseStack, consumer, box, 1.0F, 0.2F, 0.2F, 1.0F);
+            Vec3 center = box.center();
+            poseStack.translate(center.x - camera.x, center.y - camera.y, center.z - camera.z);
+            poseStack.mulPose(Axis.YP.rotationDegrees(-box.yaw()));
+
+            AABB localBox = new AABB(-box.halfWidth(), -box.halfHeight(), -box.halfLength(), box.halfWidth(), box.halfHeight(), box.halfLength());
+            LevelRenderer.renderLineBox(poseStack, consumer, localBox, 1.0F, 0.2F, 0.2F, 1.0F);
             bufferSource.endBatch(RenderType.lines());
         } finally {
             poseStack.popPose();

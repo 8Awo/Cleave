@@ -41,4 +41,8 @@ public record OrientedBoundingBox(Vec3 center, Vec3 forward, Vec3 right, double 
 
         return true;
     }
+
+    public float yaw() {
+        return (float) Math.toDegrees(Math.atan2(-forward.x, forward.z));
+    }
 }
