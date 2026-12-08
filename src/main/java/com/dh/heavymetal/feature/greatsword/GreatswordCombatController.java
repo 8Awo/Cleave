@@ -2,6 +2,7 @@ package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import com.dh.heavymetal.feature.greatsword.aerial.PlungeMotion;
+import com.dh.heavymetal.feature.greatsword.aerial.RisingMotion;
 import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.network.CombatStatePayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
@@ -49,6 +50,7 @@ public final class GreatswordCombatController {
     private GreatswordAttack attack;
     private GreatswordAim rotationAnchor;
     private PlungeMotion plungeMotion;
+    private RisingMotion risingMotion;
 
     private int startTick;
     private boolean attackQueued;
@@ -131,6 +133,11 @@ public final class GreatswordCombatController {
     }
 
     private void tickAttack(ServerPlayer player, int elapsed) {
+        if (cancelled)
+            risingMotion = null;
+        else if (attack == GreatswordAttack.AERIAL && risingMotion != null)
+            risingMotion.tick(player);
+
         if (!cancelled && !swingSoundPlayed && elapsed >= attack.getSwingSoundTick()) {
             swingSoundPlayed = true;
             GreatswordSounds.SWING.play(player);
@@ -149,12 +156,12 @@ public final class GreatswordCombatController {
                 if (attack == GreatswordAttack.RISING)
                     aim = new GreatswordAim(aim.yaw(), 0.0F);
 
-                int hitCount = GreatswordHitbox.attack(player, attack, aim);
-                if (hitCount > 0) {
-                    if (attack == GreatswordAttack.RISING)
-                        launchRising(player);
-
-                    onSuccessfulHit(player, hitCount);
+                int hitCount;
+                if (attack == GreatswordAttack.RISING) {
+                    risingMotion = new RisingMotion();
+                    hitCount = GreatswordHitbox.attack(player, attack, aim, risingMotion::addTarget);
+                } else {
+                    hitCount = GreatswordHitbox.attack(player, attack, aim);
                 }
             }
         }
@@ -231,6 +238,9 @@ public final class GreatswordCombatController {
     }
 
     private void startAttack(ServerPlayer player, GreatswordAttack attack) {
+        if (this.attack != GreatswordAttack.RISING || attack != GreatswordAttack.AERIAL)
+            risingMotion = null;
+
         this.attack = attack;
         this.startTick = player.tickCount;
         this.weapon = player.getMainHandItem();
@@ -301,6 +311,7 @@ public final class GreatswordCombatController {
         weapon = null;
         rotationAnchor = null;
         plungeHitPosition = null;
+        risingMotion = null;
 
         attackQueued = false;
         hitExecuted = false;
@@ -352,14 +363,21 @@ public final class GreatswordCombatController {
                 return;
             }
 
-            if (elapsed < PLUNGE_WINDUP_TICKS)
+            if (elapsed < PLUNGE_WINDUP_TICKS) {
+                if (risingMotion != null)
+                    risingMotion.tick(player);
+
                 return;
+            }
+
             if (!AerialMotion.releasePlunge(player)) {
                 finishRecovery(player);
                 return;
             }
 
+            risingMotion = null;
             plungeMotion = PlungeMotion.capture(player);
+
             state = State.PLUNGE;
             startTick = player.tickCount;
             return;

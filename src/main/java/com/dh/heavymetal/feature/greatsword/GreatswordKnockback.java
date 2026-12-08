@@ -10,6 +10,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 
+import java.util.function.Consumer;
+
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID)
 public final class GreatswordKnockback {
     private static final ThreadLocal<Context> CONTEXT = new ThreadLocal<>();
@@ -29,7 +31,7 @@ public final class GreatswordKnockback {
         }
     }
 
-    public static boolean hurt(ServerPlayer player, LivingEntity target, GreatswordAttack attack, float damage, GreatswordAim aim) {
+    public static boolean hurt(ServerPlayer player, LivingEntity target, GreatswordAttack attack, float damage, GreatswordAim aim, Consumer<LivingEntity> onLaunch) {
         float yaw = (aim.yaw() + attack.knockbackAngle) * Mth.DEG_TO_RAD;
         Context previous = CONTEXT.get();
         Context context = new Context(target, attack, yaw);
@@ -43,8 +45,11 @@ public final class GreatswordKnockback {
                 return false;
 
             boolean damaged = target.getHealth() < previousHealth || target.getAbsorptionAmount() < previousAbsorption;
-            if (damaged && target.isAlive() && context.event != null && !context.event.isCanceled() && context.event.getStrength() > 0.0F)
-                applyVertical(target, attack.knockbackY);
+            if (damaged && target.isAlive() && context.event != null && !context.event.isCanceled() && context.event.getStrength() > 0.0F) {
+                boolean launched = applyVertical(target, attack.knockbackY);
+                if (launched && onLaunch != null)
+                    onLaunch.accept(target);
+            }
 
             return damaged;
         } finally {
@@ -70,13 +75,13 @@ public final class GreatswordKnockback {
         event.setRatioZ(-context.directionZ);
     }
 
-    private static void applyVertical(LivingEntity target, float strength) {
+    private static boolean applyVertical(LivingEntity target, float strength) {
         if (strength == 0.0F)
-            return;
+            return false;
 
         double resistance = Mth.clamp(target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0, 1.0);
         if (resistance >= 1.0)
-            return;
+            return false;
 
         double vertical = strength * (1.0 - resistance);
         Vec3 velocity = target.getDeltaMovement();
@@ -84,5 +89,7 @@ public final class GreatswordKnockback {
         target.setDeltaMovement(velocity.x, vertical, velocity.z);
         target.hasImpulse = true;
         target.hurtMarked = true;
+
+        return vertical > 0.0;
     }
 }

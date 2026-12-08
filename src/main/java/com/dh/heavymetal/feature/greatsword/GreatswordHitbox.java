@@ -10,9 +10,14 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 public final class GreatswordHitbox {
     public static int attack(ServerPlayer player, GreatswordAttack attack, GreatswordAim aim) {
+        return attack(player, attack, aim, null);
+    }
+
+    public static int attack(ServerPlayer player, GreatswordAttack attack, GreatswordAim aim, Consumer<LivingEntity> onLaunch) {
         Vec3 forward = aim.direction();
 
         AABB box = createBox(player, attack, forward);
@@ -25,7 +30,7 @@ public final class GreatswordHitbox {
         int hitCount = 0;
         for (LivingEntity target : targets) {
             AABB targetBox = target.getBoundingBox();
-            if (!GreatswordKnockback.hurt(player, target, attack, damage, aim))
+            if (!GreatswordKnockback.hurt(player, target, attack, damage, aim, onLaunch))
                 continue;
 
             hitCount++;

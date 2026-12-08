@@ -74,6 +74,10 @@ public final class PlungeMotion {
         return motion;
     }
 
+    public static boolean isCaptured(Mob mob) {
+        return OWNERS.containsKey(mob);
+    }
+
     public void tick(ServerPlayer player) {
         captureNewTargets(player);
 
