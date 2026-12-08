@@ -23,6 +23,11 @@ public final class RisingMotion {
     private static final double MIN_HEIGHT_OFFSET = -1.0;
     private static final double MAX_HEIGHT_OFFSET = 0.75;
 
+    private static final double SOFT_HORIZONTAL_DISTANCE = 2.0;
+    private static final double HORIZONTAL_CORRECTION = 0.2;
+    private static final double MAX_PULL_SPEED = 0.25;
+    private static final double HORIZONTAL_BLEND = 0.35;
+
     private static final class Target {
         final Mob mob;
         double heightOffset;
@@ -45,6 +50,25 @@ public final class RisingMotion {
         previousPlayerY = player.getY();
         for (Target target : targets)
             target.heightOffset = Math.clamp(target.mob.getY() - player.getY(), MIN_HEIGHT_OFFSET, MAX_HEIGHT_OFFSET);
+    }
+
+    private static Vec3 correctHorizontalVelocity(ServerPlayer player, Mob mob, Vec3 velocity) {
+        double dx = mob.getX() - player.getX();
+        double dz = mob.getZ() - player.getZ();
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance <= SOFT_HORIZONTAL_DISTANCE)
+            return velocity;
+
+        double nx = dx / distance;
+        double nz = dz / distance;
+
+        double radialSpeed = velocity.x * nx + velocity.z * nz;
+        double pullSpeed = Math.min((distance - SOFT_HORIZONTAL_DISTANCE) * HORIZONTAL_CORRECTION, MAX_PULL_SPEED);
+
+        double desiredSpeed = Math.min(radialSpeed, -pullSpeed);
+        double correction = (desiredSpeed - radialSpeed) * HORIZONTAL_BLEND;
+
+        return velocity.add(nx * correction, 0.0, nz * correction);
     }
 
     public void tick(ServerPlayer player) {
@@ -71,12 +95,22 @@ public final class RisingMotion {
             double heightError = desiredY - mob.getY();
 
             double desiredSpeed = Math.clamp(playerVerticalSpeed + heightError * HEIGHT_CORRECTION + GRAVITY_COMPENSATION, MIN_VERTICAL_SPEED, MAX_VERTICAL_SPEED);
-            Vec3 velocity = mob.getDeltaMovement();
+            Vec3 velocity = correctHorizontalVelocity(player, mob, mob.getDeltaMovement());
             double verticalSpeed = Mth.lerp(VELOCITY_BLEND, velocity.y, desiredSpeed);
 
             mob.setDeltaMovement(velocity.x, verticalSpeed, velocity.z);
             mob.hasImpulse = true;
         }
+    }
+
+    public List<Mob> getActiveTargets(ServerPlayer player) {
+        List<Mob> result = new ArrayList<>();
+        for (Target target : targets) {
+            if (isValidTarget(player, target.mob))
+                result.add(target.mob);
+        }
+
+        return result;
     }
 
     private static boolean isValidTarget(ServerPlayer player, Mob mob) {

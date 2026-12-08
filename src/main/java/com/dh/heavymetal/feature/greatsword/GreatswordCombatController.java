@@ -7,9 +7,12 @@ import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.network.CombatStatePayload;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.List;
 
 public final class GreatswordCombatController {
     public static final int INPUT_BUFFER_TICKS = 16;
@@ -353,7 +356,6 @@ public final class GreatswordCombatController {
         }
 
         int elapsed = player.tickCount - startTick;
-
         if (state == State.PLUNGE_RECOVERY) {
             if (elapsed >= PLUNGE_RECOVERY_TICKS)
                 finishRecovery(player);
@@ -384,8 +386,9 @@ public final class GreatswordCombatController {
                 return;
             }
 
+            List<Mob> comboTargets = risingMotion != null ? risingMotion.getActiveTargets(player) : List.of();
             risingMotion = null;
-            plungeMotion = PlungeMotion.capture(player);
+            plungeMotion = PlungeMotion.capture(player, comboTargets);
 
             state = State.PLUNGE;
             startTick = player.tickCount;

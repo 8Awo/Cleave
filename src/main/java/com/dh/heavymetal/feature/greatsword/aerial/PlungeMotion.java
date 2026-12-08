@@ -23,7 +23,7 @@ public final class PlungeMotion {
     private static final double HITBOX_UP = 1.0;
     private static final double HITBOX_DOWN = 1.25;
 
-    private static final double PULL_OFFSET = 0.9;
+    private static final double PULL_OFFSET = 1.2;
     private static final double PULL_STRENGTH = 0.35;
     private static final double MAX_PULL_SPEED = 0.45;
     private static final double PULL_DEAD_ZONE = 0.15;
@@ -44,6 +44,9 @@ public final class PlungeMotion {
     private static final double SHOCKWAVE_MAX_STRENGTH = 2.0;
     private static final double SHOCKWAVE_MAX_HEIGHT = 10.0;
 
+    private static final double COMBO_CAPTURE_RANGE = 3.0;
+    private static final double COMBO_CAPTURE_HEIGHT = 2.5;
+
     private static final Map<Mob, PlungeMotion> OWNERS = new IdentityHashMap<>();
 
     private final float baseDamage;
@@ -55,10 +58,13 @@ public final class PlungeMotion {
 
     private static final class Target {
         final Mob mob;
+        final boolean comboCaptured;
+
         boolean landed;
 
-        Target(Mob mob) {
+        Target(Mob mob, boolean comboCaptured) {
             this.mob = mob;
+            this.comboCaptured = comboCaptured;
         }
     }
 
@@ -67,11 +73,42 @@ public final class PlungeMotion {
         startY = player.getY();
     }
 
-    public static PlungeMotion capture(ServerPlayer player) {
+    public static PlungeMotion capture(ServerPlayer player, List<Mob> comboTargets) {
         PlungeMotion motion = new PlungeMotion(player);
+        motion.captureComboTargets(player, comboTargets);
         motion.tick(player);
 
         return motion;
+    }
+
+    private void captureComboTargets(ServerPlayer player, List<Mob> comboTargets) {
+        Vec3 forward = Vec3.directionFromRotation(0.0F, player.getYRot());
+        for (Mob mob : comboTargets) {
+            if (!isValidTarget(player, mob, true) || mob.onGround())
+                continue;
+
+            Vec3 offset = mob.position().subtract(player.position());
+            if (offset.horizontalDistanceSqr() > COMBO_CAPTURE_RANGE * COMBO_CAPTURE_RANGE)
+                continue;
+            if (Math.abs(offset.y) > COMBO_CAPTURE_HEIGHT)
+                continue;
+            if (forward.dot(offset) < 0.0)
+                continue;
+            if (!player.hasLineOfSight(mob))
+                continue;
+
+            tryCapture(mob, true);
+        }
+    }
+
+    private void tryCapture(Mob mob, boolean comboCaptured) {
+        if (capturedEntities.contains(mob.getUUID()))
+            return;
+        if (OWNERS.putIfAbsent(mob, this) != null)
+            return;
+
+        capturedEntities.add(mob.getUUID());
+        targets.add(new Target(mob, comboCaptured));
     }
 
     public static boolean isCaptured(Mob mob) {
@@ -88,7 +125,7 @@ public final class PlungeMotion {
 
             double dx = mob.getX() - player.getX();
             double dz = mob.getZ() - player.getZ();
-            if (!isValidTarget(player, mob) || dx * dx + dz * dz > MAX_HORIZONTAL_DISTANCE * MAX_HORIZONTAL_DISTANCE || !player.hasLineOfSight(mob)) {
+            if (!isValidTarget(player, mob, target.comboCaptured) || dx * dx + dz * dz > MAX_HORIZONTAL_DISTANCE * MAX_HORIZONTAL_DISTANCE || !player.hasLineOfSight(mob)) {
                 releaseTarget(iterator, target);
                 continue;
             }
@@ -159,24 +196,15 @@ public final class PlungeMotion {
 
     private void captureNewTargets(ServerPlayer player) {
         OrientedBoundingBox box = createHitbox(player, HITBOX_WIDTH, HITBOX_LENGTH, HITBOX_UP, HITBOX_DOWN);
-        AABB broadPhase = box.enclosingAABB();
 
-        List<Mob> mobs = player.level().getEntitiesOfClass(Mob.class, broadPhase,
+        List<Mob> mobs = player.level().getEntitiesOfClass(Mob.class, box.enclosingAABB(),
                 mob -> !capturedEntities.contains(mob.getUUID())
                         && !OWNERS.containsKey(mob)
-                        && isValidTarget(player, mob)
+                        && isValidTarget(player, mob, false)
                         && box.intersects(mob.getBoundingBox())
                         && player.hasLineOfSight(mob));
-
-        for (Mob mob : mobs) {
-            if (capturedEntities.contains(mob.getUUID()))
-                continue;
-            if (OWNERS.putIfAbsent(mob, this) != null)
-                continue;
-
-            capturedEntities.add(mob.getUUID());
-            targets.add(new Target(mob));
-        }
+        for (Mob mob : mobs)
+            tryCapture(mob, false);
     }
 
     private static OrientedBoundingBox createHitbox(ServerPlayer player, double width, double length, double up, double down) {
@@ -185,11 +213,11 @@ public final class PlungeMotion {
         return OrientedBoundingBox.fromYaw(center, player.getYRot(), width, up + down, length);
     }
 
-    private static boolean isValidTarget(ServerPlayer player, Mob mob) {
+    private static boolean isValidTarget(ServerPlayer player, Mob mob, boolean comboCaptured) {
         return isValidImpactTarget(player, mob)
                 && !mob.isPassenger()
                 && !mob.onClimbable()
-                && mob.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < MAX_KNOCKBACK_RESISTANCE;
+                && (comboCaptured || mob.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < MAX_KNOCKBACK_RESISTANCE);
     }
 
     private static void applyMotion(ServerPlayer player, Mob mob) {
@@ -201,6 +229,9 @@ public final class PlungeMotion {
         double distance = Math.sqrt(dx * dx + dz * dz);
 
         double speed = Math.min(distance * PULL_STRENGTH, MAX_PULL_SPEED);
+        double resistance = Mth.clamp(mob.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0, 1.0);
+        speed *= Mth.lerp(resistance, 1.0, 0.35);
+
         double vx = 0.0;
         double vz = 0.0;
 
