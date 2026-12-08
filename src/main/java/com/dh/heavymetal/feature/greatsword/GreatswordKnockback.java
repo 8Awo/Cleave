@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID)
 public final class GreatswordKnockback {
     private static final ThreadLocal<Context> CONTEXT = new ThreadLocal<>();
+    private static final double MIN_RISING_VELOCITY = 1.0;
 
     private static final class Context {
         final LivingEntity target;
@@ -46,7 +47,7 @@ public final class GreatswordKnockback {
 
             boolean damaged = target.getHealth() < previousHealth || target.getAbsorptionAmount() < previousAbsorption;
             if (damaged && target.isAlive() && context.event != null && !context.event.isCanceled() && context.event.getStrength() > 0.0F) {
-                boolean launched = applyVertical(target, attack.knockbackY);
+                boolean launched = applyVertical(target, attack);
                 if (launched && onLaunch != null)
                     onLaunch.accept(target);
             }
@@ -75,17 +76,19 @@ public final class GreatswordKnockback {
         event.setRatioZ(-context.directionZ);
     }
 
-    private static boolean applyVertical(LivingEntity target, float strength) {
+    private static boolean applyVertical(LivingEntity target, GreatswordAttack attack) {
+        float strength = attack.knockbackY;
         if (strength == 0.0F)
             return false;
 
         double resistance = Mth.clamp(target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), 0.0, 1.0);
-        if (resistance >= 1.0)
+        double vertical = strength * (1.0 - resistance);
+        if (attack == GreatswordAttack.RISING)
+            vertical = Mth.lerp(resistance, strength, Math.min(MIN_RISING_VELOCITY, strength));
+        if (vertical == 0.0)
             return false;
 
-        double vertical = strength * (1.0 - resistance);
         Vec3 velocity = target.getDeltaMovement();
-
         target.setDeltaMovement(velocity.x, vertical, velocity.z);
         target.hasImpulse = true;
         target.hurtMarked = true;
