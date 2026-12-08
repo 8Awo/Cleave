@@ -96,6 +96,12 @@ public final class GreatswordCombatHud {
                 yield progress(GreatswordAttack.SECOND.durationTicks + elapsed, secondReadyTick);
             }
             case GUARD_BASH -> 0.0F;
+            case RISING_ATTACK -> {
+                if (player.onGround() || aerialUnavailable)
+                    yield 0.0F;
+
+                yield progress(elapsed, RISING_BUFFER_TICK);
+            }
         };
     }
 

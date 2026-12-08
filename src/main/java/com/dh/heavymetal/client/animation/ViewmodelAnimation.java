@@ -57,12 +57,13 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
     public record ArmPose(Vector3f position, Quaternionf rotation) {}
     public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint, Clip airborne, Clip attack2, Clip recovery1, Clip recovery2,
                         Clip guard, Clip guardEnter, Clip guardExit, Clip crouchIdle, Clip crouchWalk, Clip guardBash, Clip aerialAttack, Clip aerialAttackCombo,
-                        Clip plungeEnter, Clip plungeImpact, Clip plungeRecovery) {
+                        Clip plungeEnter, Clip plungeImpact, Clip plungeRecovery, Clip risingAttack) {
         public Clip attack(int index) {
             return switch (index) {
                 case 1 -> attack;
                 case 2 -> attack2;
                 case 3 -> aerialAttack;
+                case 4 -> risingAttack;
                 default -> throw new IllegalArgumentException("Invalid attack index: " + index);
             };
         }
@@ -160,7 +161,8 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
                     loadAction(manager, "aerial_attack_combo"),
                     loadAction(manager, "plunge_enter"),
                     loadAction(manager, "plunge_impact"),
-                    loadAction(manager, "plunge_recovery")
+                    loadAction(manager, "plunge_recovery"),
+                    loadAction(manager, "rising_attack")
             );
         } catch (Exception e) {
             LOGGER.error("Failed to load greatsword animations", e);

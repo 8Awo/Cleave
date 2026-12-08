@@ -67,7 +67,7 @@ public final class GreatswordSounds {
 
     public static void playImpact(ServerPlayer player, GreatswordAttack attack) {
         SoundCue cue = switch (attack) {
-            case FIRST, AERIAL -> FIRST_IMPACT;
+            case FIRST, AERIAL, RISING -> FIRST_IMPACT;
             case SECOND -> SECOND_IMPACT;
         };
         cue.play(player);

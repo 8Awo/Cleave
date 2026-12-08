@@ -252,6 +252,7 @@ public final class HeavyMetalClient {
             case 2 -> combatPhase == Phase.ATTACK_02;
             case HitFeedbackPayload.GUARD_BASH -> combatPhase == Phase.GUARD_BASH;
             case HitFeedbackPayload.AERIAL -> combatPhase == Phase.AERIAL_ATTACK;
+            case HitFeedbackPayload.RISING -> combatPhase == Phase.RISING_ATTACK;
             default -> false;
         };
 
@@ -266,6 +267,7 @@ public final class HeavyMetalClient {
             case 2 -> CAMERA_IMPULSE.trigger(-300.0F * normalStrength, -100.0F * normalStrength);
             case HitFeedbackPayload.AERIAL -> CAMERA_IMPULSE.trigger(-160.0F * specialStrength, 60.0F * specialStrength);
             case HitFeedbackPayload.GUARD_BASH -> CAMERA_IMPULSE.trigger(-100.0F * specialStrength, 0.0F);
+            case HitFeedbackPayload.RISING -> CAMERA_IMPULSE.trigger(-240.0F * specialStrength, 0.0F);
         }
     }
 
@@ -411,6 +413,7 @@ public final class HeavyMetalClient {
             case ATTACK_01 -> GreatswordAttack.FIRST;
             case ATTACK_02 -> GreatswordAttack.SECOND;
             case AERIAL_ATTACK -> GreatswordAttack.AERIAL;
+            case RISING_ATTACK -> GreatswordAttack.RISING;
             default -> null;
         };
     }

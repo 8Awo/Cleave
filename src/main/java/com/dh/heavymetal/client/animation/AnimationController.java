@@ -184,6 +184,7 @@ public final class AnimationController {
                 startPlungeRecovery(nowTick, elapsedTicks);
                 return;
             }
+            case RISING_ATTACK -> startAttack(4, nowTick, 4.0);
         }
 
         if (phase != Phase.IDLE && elapsedTicks > 0) {
@@ -191,7 +192,10 @@ public final class AnimationController {
             blendFrom = null;
         }
 
-        if (state == State.ATTACK && (phase == Phase.ATTACK_01 || phase == Phase.ATTACK_02 || phase == Phase.AERIAL_ATTACK))
+        if (state == State.ATTACK && (phase == Phase.ATTACK_01
+                || phase == Phase.ATTACK_02
+                || phase == Phase.AERIAL_ATTACK
+                || phase == Phase.RISING_ATTACK))
             weaponTrail.begin(active.clip(), nowTick - elapsedTicks);
     }
 
