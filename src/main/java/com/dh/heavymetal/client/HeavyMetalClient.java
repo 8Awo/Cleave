@@ -263,17 +263,26 @@ public final class HeavyMetalClient {
         if (!matchingAttack)
             return;
 
-        controller.triggerHitStop(player.tickCount);
-
         int extraHits = Math.min(payload.hitCount() - 1, 3);
-        float normalStrength = 1.0F + extraHits * 0.36F;
-        float specialStrength = 1.0F + extraHits * 0.18F;
+        float strength = 1.0F + extraHits * 0.1F;
+
+        double hitStopTicks = switch (payload.attackIndex()) {
+            case 1 -> 2.0;
+            case 2 -> 2.5;
+            case HitFeedbackPayload.RISING -> 1.5;
+            case HitFeedbackPayload.AERIAL, HitFeedbackPayload.GUARD_BASH -> 1.0;
+            default -> 0.0;
+        };
+
+        if (hitStopTicks > 0.0)
+            controller.triggerHitStop(player.tickCount, hitStopTicks);
+
         switch (payload.attackIndex()) {
-            case 1 -> CAMERA_IMPULSE.trigger(-300.0F * normalStrength, 100.0F * normalStrength);
-            case 2 -> CAMERA_IMPULSE.trigger(-300.0F * normalStrength, -100.0F * normalStrength);
-            case HitFeedbackPayload.AERIAL -> CAMERA_IMPULSE.trigger(-160.0F * specialStrength, 60.0F * specialStrength);
-            case HitFeedbackPayload.GUARD_BASH -> CAMERA_IMPULSE.trigger(-100.0F * specialStrength, 0.0F);
-            case HitFeedbackPayload.RISING -> CAMERA_IMPULSE.trigger(-240.0F * specialStrength, 0.0F);
+            case 1 -> CAMERA_IMPULSE.trigger(-240.0F * strength, 85.0F * strength);
+            case 2 -> CAMERA_IMPULSE.trigger(-300.0F * strength, -110.0F * strength);
+            case HitFeedbackPayload.RISING -> CAMERA_IMPULSE.trigger(-220.0F * strength, 0.0F);
+            case HitFeedbackPayload.AERIAL -> CAMERA_IMPULSE.trigger(-140.0F * strength, 45.0F * strength);
+            case HitFeedbackPayload.GUARD_BASH -> CAMERA_IMPULSE.trigger(-100.0F * strength, 0.0F);
         }
     }
 

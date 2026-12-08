@@ -51,7 +51,7 @@ public final class GreatswordHitbox {
             GreatswordEnchantments.applyFireAspect(player, weapon, target, source);
 
             hitCount++;
-            GreatswordImpactEffects.spawn(player, targetBox);
+            GreatswordImpactEffects.spawn(player, targetBox, attack);
         }
 
         return hitCount;

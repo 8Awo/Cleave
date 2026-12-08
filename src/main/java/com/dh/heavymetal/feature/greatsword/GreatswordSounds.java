@@ -65,11 +65,26 @@ public final class GreatswordSounds {
             new SoundLayer(SoundEvents.METAL_HIT, 0.25F, 0.65F, 0.04F)
     ));
 
+    private static final SoundCue RISING_IMPACT = new SoundCue(List.of(
+            new SoundLayer(SoundEvents.PLAYER_ATTACK_STRONG, 0.75F, 0.95F, 0.04F),
+            new SoundLayer(SoundEvents.IRON_GOLEM_ATTACK, 0.30F, 0.85F, 0.04F),
+            new SoundLayer(SoundEvents.METAL_HIT, 0.20F, 1.35F, 0.05F)
+    ));
+
+    private static final SoundCue AERIAL_IMPACT = new SoundCue(List.of(
+            new SoundLayer(SoundEvents.PLAYER_ATTACK_STRONG, 0.65F, 1.10F, 0.04F),
+            new SoundLayer(SoundEvents.PLAYER_ATTACK_SWEEP, 0.35F, 0.90F, 0.04F),
+            new SoundLayer(SoundEvents.METAL_HIT, 0.12F, 1.40F, 0.05F)
+    ));
+
     public static void playImpact(ServerPlayer player, GreatswordAttack attack) {
         SoundCue cue = switch (attack) {
-            case FIRST, AERIAL, RISING -> FIRST_IMPACT;
+            case FIRST -> FIRST_IMPACT;
             case SECOND -> SECOND_IMPACT;
+            case RISING -> RISING_IMPACT;
+            case AERIAL -> AERIAL_IMPACT;
         };
+
         cue.play(player);
     }
 

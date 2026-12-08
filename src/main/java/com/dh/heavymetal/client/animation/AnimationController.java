@@ -44,6 +44,9 @@ public final class AnimationController {
     private static final double HIT_STOP_RECOVER_TICKS = 3.0;
     private static final double HIT_STOP_RATE = 0.1;
 
+    private double hitStopDurationTicks;
+    private double hitStopRecoverTicks;
+
     private double hitStopStartTick = Double.NEGATIVE_INFINITY;
     private double lastSampleTick = Double.NEGATIVE_INFINITY;
 
@@ -158,30 +161,32 @@ public final class AnimationController {
         active.setPlaybackRate(nowTick, rate);
     }
 
-    public void triggerHitStop(double nowTick) {
-        if (state != State.ATTACK)
+    public void triggerHitStop(double nowTick, double durationTicks) {
+        if (state != State.ATTACK && state != State.GUARD_BASH)
             return;
 
         double elapsed = nowTick - hitStopStartTick;
-        if (elapsed < HIT_STOP_TICKS + HIT_STOP_RECOVER_TICKS)
+        if (elapsed < hitStopDurationTicks + hitStopRecoverTicks)
             return;
 
+        hitStopDurationTicks = durationTicks;
+        hitStopRecoverTicks = Math.max(3.0, durationTicks * 1.5);
         hitStopStartTick = Math.max(nowTick, lastSampleTick);
     }
 
     public double getAnimationTick(double nowTick) {
         double elapsed = nowTick - hitStopStartTick;
-        double duration = HIT_STOP_TICKS + HIT_STOP_RECOVER_TICKS;
+        double duration = hitStopDurationTicks + hitStopRecoverTicks;
         if (elapsed <= 0.0 || elapsed >= duration)
             return nowTick;
-        if (elapsed <= HIT_STOP_TICKS)
+        if (elapsed <= hitStopDurationTicks)
             return hitStopStartTick + elapsed * HIT_STOP_RATE;
 
-        double lostTicks = HIT_STOP_TICKS * (1.0 - HIT_STOP_RATE);
-        double recoveryElapsed = elapsed - HIT_STOP_TICKS;
-        double recoveryRate = 1.0 + lostTicks / HIT_STOP_RECOVER_TICKS;
+        double lostTicks = hitStopDurationTicks * (1.0 - HIT_STOP_RATE);
+        double recoveryElapsed = elapsed - hitStopDurationTicks;
+        double recoveryRate = 1.0 + lostTicks / hitStopRecoverTicks;
 
-        return hitStopStartTick + HIT_STOP_TICKS * HIT_STOP_RATE + recoveryElapsed * recoveryRate;
+        return hitStopStartTick + hitStopDurationTicks * HIT_STOP_RATE + recoveryElapsed * recoveryRate;
     }
 
     public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
