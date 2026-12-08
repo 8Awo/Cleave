@@ -17,12 +17,14 @@ public final class WeaponTrail {
         current = new Track(clip, startTick, clip.duration());
     }
 
-    public void end(double nowTick) {
+    public void end(double nowTick, double animationTick) {
         if (current == null)
             return;
 
-        float cutoff = Math.min(current.getTime(nowTick), current.cutoffTime());
-        previous = new Track(current.clip(), current.startTick(), cutoff);
+        float time = current.getTime(animationTick);
+        float cutoff = Math.min(time, current.cutoffTime());
+
+        previous = new Track(current.clip(), nowTick - time * 20.0, cutoff);
         current = null;
     }
 

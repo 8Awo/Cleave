@@ -40,6 +40,13 @@ public final class AnimationController {
     private static final double PLUNGE_SWAY_FREQUENCY = 3.0;
     private static final double PLUNGE_SWAY_BLEND_TICKS = 4.0;
 
+    private static final double HIT_STOP_TICKS = 2.0;
+    private static final double HIT_STOP_RECOVER_TICKS = 3.0;
+    private static final double HIT_STOP_RATE = 0.1;
+
+    private double hitStopStartTick = Double.NEGATIVE_INFINITY;
+    private double lastSampleTick = Double.NEGATIVE_INFINITY;
+
     public enum State {
         EQUIP,
         IDLE,
@@ -151,6 +158,32 @@ public final class AnimationController {
         active.setPlaybackRate(nowTick, rate);
     }
 
+    public void triggerHitStop(double nowTick) {
+        if (state != State.ATTACK)
+            return;
+
+        double elapsed = nowTick - hitStopStartTick;
+        if (elapsed < HIT_STOP_TICKS + HIT_STOP_RECOVER_TICKS)
+            return;
+
+        hitStopStartTick = Math.max(nowTick, lastSampleTick);
+    }
+
+    public double getAnimationTick(double nowTick) {
+        double elapsed = nowTick - hitStopStartTick;
+        double duration = HIT_STOP_TICKS + HIT_STOP_RECOVER_TICKS;
+        if (elapsed <= 0.0 || elapsed >= duration)
+            return nowTick;
+        if (elapsed <= HIT_STOP_TICKS)
+            return hitStopStartTick + elapsed * HIT_STOP_RATE;
+
+        double lostTicks = HIT_STOP_TICKS * (1.0 - HIT_STOP_RATE);
+        double recoveryElapsed = elapsed - HIT_STOP_TICKS;
+        double recoveryRate = 1.0 + lostTicks / HIT_STOP_RECOVER_TICKS;
+
+        return hitStopStartTick + HIT_STOP_TICKS * HIT_STOP_RATE + recoveryElapsed * recoveryRate;
+    }
+
     public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
         switch (phase) {
             case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
@@ -204,7 +237,8 @@ public final class AnimationController {
     }
 
     public ViewmodelAnimation.Pose sample(double nowTick) {
-        ViewmodelAnimation.Pose pose = active.sample(nowTick);
+        lastSampleTick = Math.max(lastSampleTick, nowTick);
+        ViewmodelAnimation.Pose pose = active.sample(getAnimationTick(nowTick));
         if (state == State.PLUNGE)
             pose = applyPlungePose(pose, nowTick);
 
@@ -245,10 +279,11 @@ public final class AnimationController {
     }
 
     private void beginTransition(State next, ViewmodelAnimation.Clip clip, double nowTick, double durationTicks) {
-        weaponTrail.end(nowTick);
+        weaponTrail.end(nowTick, getAnimationTick(nowTick));
         active.updateNotifies(nowTick, notifyHandler);
 
         ViewmodelAnimation.Pose source = sample(nowTick);
+        hitStopStartTick = Double.NEGATIVE_INFINITY;
         returnPose = null;
         returnBlendTicks = 0.0;
 

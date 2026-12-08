@@ -263,6 +263,8 @@ public final class HeavyMetalClient {
         if (!matchingAttack)
             return;
 
+        controller.triggerHitStop(player.tickCount);
+
         int extraHits = Math.min(payload.hitCount() - 1, 3);
         float normalStrength = 1.0F + extraHits * 0.36F;
         float specialStrength = 1.0F + extraHits * 0.18F;
@@ -442,7 +444,7 @@ public final class HeavyMetalClient {
         float pitch = INERTIA.getPitch(partialTick);
         float verticalOffset = INERTIA.getVerticalOffset(partialTick);
 
-        double nowTick = player.tickCount + (double) partialTick;
+        double nowTick = controller.getAnimationTick(player.tickCount + (double) partialTick);
         GreatswordHandRenderer.render(event, player, pose, roll, pitch, verticalOffset, controller.weaponTrail(), nowTick, GUARD_IMPACT.sample());
     }
 
