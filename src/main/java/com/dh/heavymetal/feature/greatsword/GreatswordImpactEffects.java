@@ -10,6 +10,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class GreatswordImpactEffects {
+    public static void spawn(ServerPlayer player, AABB targetBox) {
+        Vec3 position = calculateImpactPosition(player, targetBox);
+        player.serverLevel().sendParticles(ParticleTypes.CRIT, position.x, position.y, position.z, 6, 0.06, 0.06, 0.06, 0.12);
+    }
+
     public static void spawn(ServerPlayer player, AABB targetBox, GreatswordAttack attack) {
         Vec3 position = calculateImpactPosition(player, targetBox);
         ServerLevel level = player.serverLevel();

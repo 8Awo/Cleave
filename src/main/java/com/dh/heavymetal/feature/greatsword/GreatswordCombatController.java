@@ -31,7 +31,7 @@ public final class GreatswordCombatController {
     public static final int PLUNGE_BUFFER_TICK = GreatswordAttack.AERIAL.getSwingStartTick();
     public static final int PLUNGE_CHAIN_TICK = 20;
 
-    private static final int PLUNGE_WINDUP_TICKS = 13;
+    public static final int PLUNGE_WINDUP_TICKS = 11;
     public static final int PLUNGE_RECOVERY_TICKS = 32;
     private static final int PLUNGE_TIMEOUT_TICKS = 100;
 

@@ -1,5 +1,6 @@
 package com.dh.heavymetal.client.animation;
 
+import com.dh.heavymetal.feature.greatsword.GreatswordCombatController;
 import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import net.minecraft.util.Mth;
 import org.joml.Quaternionf;
@@ -34,11 +35,11 @@ public final class AnimationController {
     private static final double GUARD_BASH_EXIT_BLEND_TICKS = 3.0;
 
     private static final float PLUNGE_MAX_PITCH = 15.0F;
-    private static final double PLUNGE_CAMERA_BLEND_TICKS = 16.0;
+    private static final double PLUNGE_CAMERA_BLEND_TICKS = 8.0;
 
     private static final float PLUNGE_SWAY_AMPLITUDE = 2.5F;
     private static final double PLUNGE_SWAY_FREQUENCY = 3.0;
-    private static final double PLUNGE_SWAY_BLEND_TICKS = 4.0;
+    private static final double PLUNGE_SWAY_BLEND_TICKS = 2.0;
 
     private static final double HIT_STOP_TICKS = 2.0;
     private static final double HIT_STOP_RECOVER_TICKS = 3.0;
@@ -458,8 +459,7 @@ public final class AnimationController {
     }
 
     private ViewmodelAnimation.Pose applyPlungePose(ViewmodelAnimation.Pose pose, double nowTick) {
-        double enterTicks = clips.plungeEnter().duration() * 20.0;
-        double elapsed = nowTick - plungeStartTick - enterTicks;
+        double elapsed = nowTick - plungeStartTick - GreatswordCombatController.PLUNGE_WINDUP_TICKS;
         if (elapsed <= 0.0)
             return pose;
 
