@@ -23,7 +23,9 @@ public final class RisingMotion {
     private static final double MIN_HEIGHT_OFFSET = -1.0;
     private static final double MAX_HEIGHT_OFFSET = 0.75;
 
-    private static final double SOFT_HORIZONTAL_DISTANCE = 2.0;
+    private static final double MIN_HORIZONTAL_DISTANCE = 2.4;
+    private static final double MAX_PREFERRED_DISTANCE = 3.0;
+    private static final double MAX_PUSH_SPEED = 0.35;
     private static final double HORIZONTAL_CORRECTION = 0.2;
     private static final double MAX_PULL_SPEED = 0.25;
     private static final double HORIZONTAL_BLEND = 0.35;
@@ -41,9 +43,16 @@ public final class RisingMotion {
 
     private double previousPlayerY;
 
-    public void addTarget(LivingEntity entity) {
-        if (entity instanceof Mob mob)
-            targets.add(new Target(mob));
+    public void addTarget(ServerPlayer player, LivingEntity entity) {
+        if (!(entity instanceof Mob mob) || mob.isPassenger() || PlungeMotion.isCaptured(mob))
+            return;
+
+        targets.add(new Target(mob));
+
+        Vec3 velocity = correctHorizontalVelocity(player, mob, mob.getDeltaMovement(), 1.0);
+        mob.setDeltaMovement(velocity);
+        mob.hasImpulse = true;
+        mob.hurtMarked = true;
     }
 
     public void beginAerial(ServerPlayer player) {
@@ -52,23 +61,24 @@ public final class RisingMotion {
             target.heightOffset = Math.clamp(target.mob.getY() - player.getY(), MIN_HEIGHT_OFFSET, MAX_HEIGHT_OFFSET);
     }
 
-    private static Vec3 correctHorizontalVelocity(ServerPlayer player, Mob mob, Vec3 velocity) {
+    private static Vec3 correctHorizontalVelocity(ServerPlayer player, Mob mob, Vec3 velocity, double blend) {
         double dx = mob.getX() - player.getX();
         double dz = mob.getZ() - player.getZ();
         double distance = Math.sqrt(dx * dx + dz * dz);
-        if (distance <= SOFT_HORIZONTAL_DISTANCE)
-            return velocity;
 
-        double nx = dx / distance;
-        double nz = dz / distance;
+        Vec3 direction = distance > 0.0001 ? new Vec3(dx / distance, 0.0, dz / distance) : Vec3.directionFromRotation(0.0F, player.getYRot());
+        double radialSpeed = velocity.dot(direction);
+        double desiredSpeed = radialSpeed;
 
-        double radialSpeed = velocity.x * nx + velocity.z * nz;
-        double pullSpeed = Math.min((distance - SOFT_HORIZONTAL_DISTANCE) * HORIZONTAL_CORRECTION, MAX_PULL_SPEED);
+        if (distance < MIN_HORIZONTAL_DISTANCE) {
+            double pushSpeed = Math.min((MIN_HORIZONTAL_DISTANCE - distance) * 0.3, MAX_PUSH_SPEED);
+            desiredSpeed = Math.max(radialSpeed, pushSpeed);
+        } else if (distance > MAX_PREFERRED_DISTANCE) {
+            double pullSpeed = Math.min((distance - MAX_PREFERRED_DISTANCE) * HORIZONTAL_CORRECTION, MAX_PULL_SPEED);
+            desiredSpeed = Math.min(radialSpeed, -pullSpeed);
+        }
 
-        double desiredSpeed = Math.min(radialSpeed, -pullSpeed);
-        double correction = (desiredSpeed - radialSpeed) * HORIZONTAL_BLEND;
-
-        return velocity.add(nx * correction, 0.0, nz * correction);
+        return velocity.add(direction.scale((desiredSpeed - radialSpeed) * blend));
     }
 
     public void tick(ServerPlayer player) {
@@ -95,10 +105,26 @@ public final class RisingMotion {
             double heightError = desiredY - mob.getY();
 
             double desiredSpeed = Math.clamp(playerVerticalSpeed + heightError * HEIGHT_CORRECTION + GRAVITY_COMPENSATION, MIN_VERTICAL_SPEED, MAX_VERTICAL_SPEED);
-            Vec3 velocity = correctHorizontalVelocity(player, mob, mob.getDeltaMovement());
+            Vec3 velocity = correctHorizontalVelocity(player, mob, mob.getDeltaMovement(), HORIZONTAL_BLEND);
             double verticalSpeed = Mth.lerp(VELOCITY_BLEND, velocity.y, desiredSpeed);
 
             mob.setDeltaMovement(velocity.x, verticalSpeed, velocity.z);
+            mob.hasImpulse = true;
+        }
+    }
+
+    public void tickSpacing(ServerPlayer player) {
+        if (player.onGround() || !AerialMotion.isValidEnvironment(player))
+            return;
+
+        for (Target target : targets) {
+            Mob mob = target.mob;
+            if (!isValidTarget(player, mob))
+                continue;
+
+            Vec3 velocity = correctHorizontalVelocity(player, mob, mob.getDeltaMovement(), HORIZONTAL_BLEND);
+
+            mob.setDeltaMovement(velocity);
             mob.hasImpulse = true;
         }
     }

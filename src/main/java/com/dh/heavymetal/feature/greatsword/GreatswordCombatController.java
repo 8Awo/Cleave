@@ -136,10 +136,14 @@ public final class GreatswordCombatController {
     }
 
     private void tickAttack(ServerPlayer player, int elapsed) {
-        if (cancelled)
+        if (cancelled) {
             risingMotion = null;
-        else if (attack == GreatswordAttack.AERIAL && risingMotion != null)
-            risingMotion.tick(player);
+        } else if (risingMotion != null) {
+            if (attack == GreatswordAttack.RISING && risingLaunched)
+                risingMotion.tickSpacing(player);
+            else if (attack == GreatswordAttack.AERIAL)
+                risingMotion.tick(player);
+        }
 
         if (!cancelled && !swingSoundPlayed && elapsed >= attack.getSwingSoundTick()) {
             swingSoundPlayed = true;
@@ -162,7 +166,7 @@ public final class GreatswordCombatController {
                 int hitCount;
                 if (attack == GreatswordAttack.RISING) {
                     risingMotion = new RisingMotion();
-                    hitCount = GreatswordHitbox.attack(player, attack, aim, risingMotion::addTarget);
+                    hitCount = GreatswordHitbox.attack(player, attack, aim, target -> risingMotion.addTarget(player, target));
                 } else
                     hitCount = GreatswordHitbox.attack(player, attack, aim);
 
