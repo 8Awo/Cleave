@@ -17,7 +17,7 @@ import java.util.List;
 public final class GreatswordCombatController {
     public static final int INPUT_BUFFER_TICKS = 16;
     public static final int RECOVERY_CHAIN_TICKS = 6;
-    public static final int RECOVERY_CANCEL_TICKS = 10;
+    public static final int RECOVERY_CANCEL_TICKS = 14;
     public static final int AERIAL_CHAIN_TICKS = 16;
     public static final int AERIAL_BUFFER_TICK = GreatswordAttack.SECOND.getSwingStartTick();
     public static final int AERIAL_CHAIN_START_TICK = GreatswordAttack.SECOND.getSwingEndTick() + 1;

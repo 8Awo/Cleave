@@ -23,13 +23,13 @@ public final class PlungeMotion {
     private static final double HITBOX_UP = 1.0;
     private static final double HITBOX_DOWN = 1.25;
 
-    private static final double PULL_OFFSET = 2.5;
+    private static final double PULL_OFFSET = 3.0;
     private static final double PULL_STRENGTH = 0.35;
     private static final double MAX_PULL_SPEED = 0.45;
-    private static final double PULL_DEAD_ZONE = 0.15;
+    private static final double PULL_DEAD_ZONE = 1.0;
 
-    private static final double DAMAGE_PER_BLOCK = 0.15;
-    private static final double MAX_DAMAGE_BONUS = 1.5;
+    private static final double DAMAGE_PER_BLOCK = 0.2;
+    private static final double MAX_DAMAGE_BONUS = 1.0;
     private static final double MAX_IMPACT_DISTANCE = 5.0;
 
     private static final double IMPACT_WIDTH = 3.0;
