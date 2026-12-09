@@ -45,8 +45,7 @@ public final class DroppedWeaponMotion {
         Vec3 velocity = entity.getDeltaMovement();
         double horizontal = Math.hypot(velocity.x, velocity.z);
 
-        boolean grounded = isGrounded(entity);
-
+        boolean grounded = isGrounded(entity) && groundDistance <= 0.08;
         float alpha = (float) -Math.expm1(-0.45 * dt);
         if (!grounded && horizontal > 0.025) {
             float targetYaw = (float) Math.toDegrees(Math.atan2(-velocity.z, velocity.x));
@@ -64,15 +63,33 @@ public final class DroppedWeaponMotion {
             targetElevation = restingElevation;
 
         elevation = Mth.lerp(alpha, elevation, targetElevation);
-        if (grounded && !wasGrounded)
-            landingTime = now;
-        if (!grounded)
+        if (grounded) {
+            if (!wasGrounded)
+                landingTime = now;
+
+            elevation = restingElevation;
+            tumbleOffset = 0.0;
+        } else {
             landingTime = Double.NaN;
 
-        double tumbleDamping = TUMBLE_DAMPING + approach * LANDING_DAMPING;
-        tumbleOffset *= Math.exp(-tumbleDamping * dt);
+            elevation = Mth.lerp(alpha, elevation, targetElevation);
+
+            double tumbleDamping = TUMBLE_DAMPING + approach * LANDING_DAMPING;
+            tumbleOffset *= Math.exp(-tumbleDamping * dt);
+        }
 
         wasGrounded = grounded;
+    }
+
+    public float getEmbedProgress(double now) {
+        if (!wasGrounded)
+            return 0.0F;
+
+        if (Double.isNaN(landingTime))
+            return 1.0F;
+
+        double t = Math.clamp(now - landingTime, 0.0, 1.0);
+        return (float) (1.0 - 0.5 * Math.pow(1.0 - t, 3.0));
     }
 
     public float getYaw() {
@@ -88,7 +105,7 @@ public final class DroppedWeaponMotion {
             return 0.0F;
 
         double t = Math.max(0.0, (now - landingTime) / 20.0);
-        return (float) (7.0 * Math.sin(38.0 * t) * Math.exp(-12.0 * t));
+        return (float) (10.0 * Math.sin(42.0 * t) * Math.exp(-20.0 * t));
     }
 
     public static float getGroundBlend(double distance) {

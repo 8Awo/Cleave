@@ -43,7 +43,7 @@ public final class GreatswordDropEvents {
             return;
 
         Vec3 forward = event.getPlayer().getLookAngle();
-        Vec3 velocity = forward.scale(0.55).add(0.0, 0.12, 0.0);
+        Vec3 velocity = forward.scale(0.7).add(0.0, 0.5, 0.0);
 
         entity.setDeltaMovement(velocity);
         entity.hasImpulse = true;

@@ -40,6 +40,7 @@ public final class GreatswordCombatController {
 
     private static final double RISING_VELOCITY = 0.95;
     private boolean risingLaunched;
+    private double attackStartY;
 
     private enum State {
         IDLE,
@@ -61,6 +62,7 @@ public final class GreatswordCombatController {
     private boolean swingSoundPlayed;
     private boolean hitExecuted;
     private boolean cancelled;
+    private boolean attackStartedGrounded;
 
     private int lastProcessedTick = Integer.MIN_VALUE;
 
@@ -80,7 +82,7 @@ public final class GreatswordCombatController {
             case IDLE -> startReadyAttack(player);
 
             case ATTACK -> {
-                if (player.onGround() && attack == GreatswordAttack.FIRST && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
+                if (canChainSecond(player) && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
                     attackQueued = true;
                 else if (attack == GreatswordAttack.SECOND && !player.onGround() && elapsed >= AERIAL_BUFFER_TICK && GreatswordEnchantments.hasAerialAttack(player))
                     attackQueued = true;
@@ -96,7 +98,7 @@ public final class GreatswordCombatController {
                 if (canChainAerial(player)) {
                     if (AerialMotion.start(player))
                         startAttack(player, GreatswordAttack.AERIAL);
-                } else if (player.onGround() && attack == GreatswordAttack.FIRST && elapsed < RECOVERY_CHAIN_TICKS)
+                } else if (canChainSecond(player) && elapsed < RECOVERY_CHAIN_TICKS)
                     startAttack(player, GreatswordAttack.SECOND);
                 else if (canCancelRecovery(player))
                     startReadyAttack(player);
@@ -161,7 +163,7 @@ public final class GreatswordCombatController {
         if (!hitExecuted && elapsed >= attack.hitTick) {
             hitExecuted = true;
             if (!cancelled) {
-                if (attack == GreatswordAttack.RISING && (!player.onGround() || !AerialMotion.isValidEnvironment(player))) {
+                if (attack == GreatswordAttack.RISING && !canLaunchRising(player)) {
                     finishRecovery(player);
                     return;
                 }
@@ -221,7 +223,7 @@ public final class GreatswordCombatController {
 
         if (attack == GreatswordAttack.AERIAL || attack == GreatswordAttack.RISING)
             finishRecovery(player);
-        else if (player.onGround() && attackQueued && attack == GreatswordAttack.FIRST && !cancelled)
+        else if (attackQueued && canChainSecond(player))
             startAttack(player, GreatswordAttack.SECOND);
         else
             startRecovery(player);
@@ -249,7 +251,7 @@ public final class GreatswordCombatController {
     }
 
     private void launchRising(ServerPlayer player) {
-        if (!player.onGround() || !AerialMotion.isValidEnvironment(player))
+        if (!canLaunchRising(player))
             return;
 
         Vec3 velocity = player.getDeltaMovement();
@@ -268,6 +270,8 @@ public final class GreatswordCombatController {
         this.attack = attack;
         this.startTick = player.tickCount;
         this.weapon = player.getMainHandItem();
+        this.attackStartedGrounded = player.onGround();
+        this.attackStartY = player.getY();
 
         state = State.ATTACK;
         attackQueued = false;
@@ -283,6 +287,19 @@ public final class GreatswordCombatController {
             case AERIAL -> CombatStatePayload.Phase.AERIAL_ATTACK;
             case RISING -> CombatStatePayload.Phase.RISING_ATTACK;
         });
+    }
+
+    private boolean canLaunchRising(ServerPlayer player) {
+        if (!AerialMotion.isValidEnvironment(player))
+            return false;
+        if (player.onGround())
+            return true;
+
+        return attackStartedGrounded && player.hurtTime > 0 && Math.abs(player.getY() - attackStartY) <= 1.0;
+    }
+
+    private boolean canChainSecond(ServerPlayer player) {
+        return attack == GreatswordAttack.FIRST && !cancelled && (attackStartedGrounded || player.onGround());
     }
 
     private void startRecovery(ServerPlayer player) {

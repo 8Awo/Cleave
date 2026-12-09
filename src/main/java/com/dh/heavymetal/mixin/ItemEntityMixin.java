@@ -11,12 +11,22 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(ItemEntity.class)
+@Mixin(value = ItemEntity.class, priority = 1500)
 public abstract class ItemEntityMixin {
     private static final double WATER_GRAVITY = 0.045;
     private static final double WATER_DRAG = 0.75;
     private static final double MAX_SINK_SPEED = 0.22;
+
+    private static final double GREATSWORD_GRAVITY = 0.1;
+
+    @Inject(method = "getDefaultGravity", at = @At("HEAD"), cancellable = true)
+    private void heavyMetal$applyGreatswordGravity(CallbackInfoReturnable<Double> cir) {
+        ItemEntity entity = (ItemEntity) (Object) this;
+        if (entity.getItem().is(ModItems.GREATSWORD.get()))
+            cir.setReturnValue(GREATSWORD_GRAVITY);
+    }
 
     @Inject(method = "setUnderwaterMovement", at = @At("HEAD"), cancellable = true)
     private void heavyMetal$sinkGreatsword(CallbackInfo ci) {

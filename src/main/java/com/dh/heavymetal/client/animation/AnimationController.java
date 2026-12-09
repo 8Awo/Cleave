@@ -41,9 +41,7 @@ public final class AnimationController {
     private static final double PLUNGE_SWAY_FREQUENCY = 3.0;
     private static final double PLUNGE_SWAY_BLEND_TICKS = 2.0;
 
-    private static final double HIT_STOP_TICKS = 2.0;
-    private static final double HIT_STOP_RECOVER_TICKS = 3.0;
-    private static final double HIT_STOP_RATE = 0.1;
+    private static final double HIT_STOP_RATE = 0.15;
 
     private double hitStopDurationTicks;
     private double hitStopRecoverTicks;
