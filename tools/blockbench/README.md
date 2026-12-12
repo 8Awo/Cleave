@@ -1,6 +1,6 @@
-# HeavyMetal Animation Exporter
+# Cleave Animation Exporter
 
-HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.6.2에서는 이미 전역 회전이 활성화된 팔의 로컬 회전값도 변환할 수 있습니다. 이벤트 마커에는 `hm:` 접두사가 필요하지 않습니다.
+Cleave의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.6.2에서는 이미 전역 회전이 활성화된 팔의 로컬 회전값도 변환할 수 있습니다. 이벤트 마커에는 `hm:` 접두사가 필요하지 않습니다.
 
 ## 설치 및 사용
 
@@ -8,7 +8,7 @@ HeavyMetal의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에
 2. **Cameras** 플러그인을 설치하고 활성화합니다.
 3. Plugins 창의 **Load Plugin from File** 버튼(파일 아이콘)을 눌러 같은 폴더의 **heavy_metal_exporter.js**를 선택합니다. 파일 이름은 그대로 유지하세요.
 4. 대검 `.bbmodel` 프로젝트를 열고 **Animate** 모드로 전환합니다.
-5. **File → Export → Export HeavyMetal Animations...**를 선택합니다.
+5. **File → Export → Export Cleave Animations...**를 선택합니다.
 6. 애니메이션을 선택합니다. 현재 선택한 애니메이션이 기본값입니다. **All animations (ZIP)**를 선택하면 모든 클립을 개별 JSON으로 묶어 저장합니다.
 7. `idle.json`, `attack_01.json`, `attack_02.json` 등 런타임에서 사용하는 클립을 다음 폴더에 배치합니다. ZIP을 선택했다면 압축을 풀고 해당 JSON 파일들을 복사합니다.
 

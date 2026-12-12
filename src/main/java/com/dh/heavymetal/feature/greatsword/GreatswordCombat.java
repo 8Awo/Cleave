@@ -1,6 +1,7 @@
 package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
+import com.dh.heavymetal.network.AttackRequestPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
@@ -18,6 +19,24 @@ public final class GreatswordCombat {
 
         controller.tick(player);
         controller.requestAttack(player);
+
+        GreatswordMovement.apply(player, controller.getMovementMultiplier(player));
+    }
+
+    public static void handleAttackInput(ServerPlayer player, AttackRequestPayload.Action action) {
+        if (action == AttackRequestPayload.Action.PRESS) {
+            requestAttack(player);
+            return;
+        }
+
+        GreatswordCombatController controller = CONTROLLERS.get(player);
+        if (controller == null)
+            return;
+
+        if (action == AttackRequestPayload.Action.RELEASE)
+            controller.releaseAttack(player);
+        else
+            controller.cancelAttackPreparation(player);
 
         GreatswordMovement.apply(player, controller.getMovementMultiplier(player));
     }

@@ -39,11 +39,18 @@ public final class GreatswordCombatController {
     public static final int RISING_CHAIN_TICK = 24;
 
     private static final double RISING_VELOCITY = 0.95;
+    private static final float MIN_AERIAL_FALL_DISTANCE = 0.3F;
+
+    public static final int HEAVY_THRESHOLD_TICKS = 6;
+    public static final int HEAVY_READY_TICKS = 10;
+    public static final int HEAVY_MAX_CHARGE_TICKS = 24;
+
     private boolean risingLaunched;
     private double attackStartY;
 
     private enum State {
         IDLE,
+        ATTACK_PREPARE,
         ATTACK,
         RECOVERY,
         PLUNGE_WINDUP,
@@ -79,7 +86,14 @@ public final class GreatswordCombatController {
 
         int elapsed = player.tickCount - startTick;
         switch (state) {
-            case IDLE -> startReadyAttack(player);
+            case IDLE -> {
+                if (player.onGround() && !player.isShiftKeyDown())
+                    startAttack(player, GreatswordAttack.FIRST, true);
+                else
+                    startReadyAttack(player);
+            }
+
+            case ATTACK_PREPARE -> { }
 
             case ATTACK -> {
                 if (canChainSecond(player) && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
@@ -120,6 +134,10 @@ public final class GreatswordCombatController {
             return;
 
         lastProcessedTick = player.tickCount;
+        if (state == State.ATTACK_PREPARE) {
+            tickAttackPreparation(player);
+            return;
+        }
 
         if (state == State.PLUNGE_WINDUP || state == State.PLUNGE || state == State.PLUNGE_RECOVERY) {
             tickPlunge(player);
@@ -143,6 +161,45 @@ public final class GreatswordCombatController {
 
         if (state == State.RECOVERY && elapsed >= attack.recoveryTicks)
             finishRecovery(player);
+    }
+
+    private void commitPreparedAttack(ServerPlayer player) {
+        state = State.ATTACK;
+        sendPhase(player, CombatStatePayload.Phase.ATTACK_01);
+    }
+
+    public void releaseAttack(ServerPlayer player) {
+        if (state != State.ATTACK_PREPARE)
+            return;
+
+        if (!canContinuePreparation(player)) {
+            finishRecovery(player);
+            return;
+        }
+
+        commitPreparedAttack(player);
+    }
+
+    public void cancelAttackPreparation(ServerPlayer player) {
+        if (state == State.ATTACK_PREPARE)
+            finishRecovery(player);
+    }
+
+    private boolean canContinuePreparation(ServerPlayer player) {
+        return GreatswordCombat.canAttack(player)
+                && player.getMainHandItem() == weapon
+                && player.onGround();
+    }
+
+    private void tickAttackPreparation(ServerPlayer player) {
+        if (!canContinuePreparation(player)) {
+            finishRecovery(player);
+            return;
+        }
+
+        int elapsed = player.tickCount - startTick;
+        if (elapsed >= HEAVY_THRESHOLD_TICKS)
+            commitPreparedAttack(player);
     }
 
     private void tickAttack(ServerPlayer player, int elapsed) {
@@ -230,24 +287,20 @@ public final class GreatswordCombatController {
     }
 
     private void startReadyAttack(ServerPlayer player) {
-        if (player.onGround()) {
-            if (player.isShiftKeyDown()
-                    && GreatswordEnchantments.hasRisingAttack(player)
-                    && AerialMotion.isValidEnvironment(player))
-                startAttack(player, GreatswordAttack.RISING);
-            else
-                startAttack(player, GreatswordAttack.FIRST);
-
+        if (player.onGround()
+                && player.isShiftKeyDown()
+                && GreatswordEnchantments.hasRisingAttack(player)
+                && AerialMotion.isValidEnvironment(player)) {
+            startAttack(player, GreatswordAttack.RISING);
             return;
         }
 
-        if (!GreatswordEnchantments.hasAerialAttack(player)) {
-            startAttack(player, GreatswordAttack.FIRST);
-            return;
-        }
-
-        if (AerialMotion.start(player))
+        if (canStartAerialAttack(player) && AerialMotion.start(player)) {
             startAttack(player, GreatswordAttack.AERIAL);
+            return;
+        }
+
+        startAttack(player, GreatswordAttack.FIRST);
     }
 
     private void launchRising(ServerPlayer player) {
@@ -264,6 +317,10 @@ public final class GreatswordCombatController {
     }
 
     private void startAttack(ServerPlayer player, GreatswordAttack attack) {
+        startAttack(player, attack, false);
+    }
+
+    private void startAttack(ServerPlayer player, GreatswordAttack attack, boolean preparing) {
         if (this.attack != GreatswordAttack.RISING || attack != GreatswordAttack.AERIAL)
             risingMotion = null;
 
@@ -273,7 +330,7 @@ public final class GreatswordCombatController {
         this.attackStartedGrounded = player.onGround();
         this.attackStartY = player.getY();
 
-        state = State.ATTACK;
+        state = preparing ? State.ATTACK_PREPARE : State.ATTACK;
         attackQueued = false;
         hitExecuted = false;
         cancelled = false;
@@ -281,12 +338,19 @@ public final class GreatswordCombatController {
         risingLaunched = false;
         rotationAnchor = null;
 
-        sendPhase(player, switch (attack) {
+        sendPhase(player, preparing ? CombatStatePayload.Phase.ATTACK_PREPARE : switch (attack) {
             case FIRST -> CombatStatePayload.Phase.ATTACK_01;
             case SECOND -> CombatStatePayload.Phase.ATTACK_02;
             case AERIAL -> CombatStatePayload.Phase.AERIAL_ATTACK;
             case RISING -> CombatStatePayload.Phase.RISING_ATTACK;
         });
+    }
+
+    private boolean canStartAerialAttack(ServerPlayer player) {
+        return !player.onGround()
+                && player.fallDistance >= MIN_AERIAL_FALL_DISTANCE
+                && player.hurtTime == 0
+                && GreatswordEnchantments.hasAerialAttack(player);
     }
 
     private boolean canLaunchRising(ServerPlayer player) {
@@ -525,6 +589,7 @@ public final class GreatswordCombatController {
 
                 yield FOLLOW_THROUGH_MOVEMENT;
             }
+            case ATTACK_PREPARE -> WINDUP_MOVEMENT;
         };
     }
 

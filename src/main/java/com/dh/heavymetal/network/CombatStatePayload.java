@@ -17,7 +17,8 @@ public record CombatStatePayload(Phase phase) implements CustomPacketPayload {
         AERIAL_ATTACK(6),
         PLUNGE(7),
         PLUNGE_RECOVERY(8),
-        RISING_ATTACK(9);
+        RISING_ATTACK(9),
+        ATTACK_PREPARE(10);
 
         private final int id;
 
@@ -37,6 +38,7 @@ public record CombatStatePayload(Phase phase) implements CustomPacketPayload {
                 case 7 -> PLUNGE;
                 case 8 -> PLUNGE_RECOVERY;
                 case 9 -> RISING_ATTACK;
+                case 10 -> ATTACK_PREPARE;
                 default -> throw new IllegalArgumentException("Invalid combat phase: " + id);
             };
         }

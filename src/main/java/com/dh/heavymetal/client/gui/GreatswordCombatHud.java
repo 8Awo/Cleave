@@ -67,7 +67,7 @@ public final class GreatswordCombatHud {
         boolean aerialUnavailable = hasAerial && !player.onGround() && (HeavyMetalClient.hasUsedAerialAttack() || player.fallDistance > AerialMotion.MAX_ATTACK_FALL_DISTANCE);
 
         return switch (HeavyMetalClient.getCombatPhase()) {
-            case IDLE -> aerialUnavailable ? 0.0F : 1.0F;
+            case IDLE -> 1.0F;
             case AERIAL_ATTACK -> {
                 if (!player.onGround() && GreatswordEnchantments.hasPlungeAttack(player))
                     yield progress(elapsed, PLUNGE_BUFFER_TICK);
@@ -77,6 +77,7 @@ public final class GreatswordCombatHud {
 
             case PLUNGE -> 0.0F;
             case PLUNGE_RECOVERY -> progress(elapsed, PLUNGE_RECOVERY_TICKS);
+            case ATTACK_PREPARE -> 0.0F;
             case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);
             case ATTACK_02 -> {
                 if (!player.onGround() && hasAerial) {

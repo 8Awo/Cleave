@@ -58,6 +58,7 @@ public final class AnimationController {
         CROUCH_WALK,
         AIRBORNE,
         ATTACK,
+        ATTACK_PREPARE,
         RECOVERY,
         GUARD_ENTER,
         GUARD,
@@ -125,7 +126,7 @@ public final class AnimationController {
             return;
         }
 
-        if (state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH)
+        if (state == State.ATTACK_PREPARE || state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH)
             return;
         if (updateGuard(nowTick, guarding, desired))
             return;
@@ -190,7 +191,23 @@ public final class AnimationController {
 
     public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
         switch (phase) {
-            case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
+            case ATTACK_PREPARE -> {
+                startAttack(1, nowTick, ATTACK_BLEND_TICKS);
+                state = State.ATTACK_PREPARE;
+            }
+
+            case ATTACK_01 -> {
+                if (state == State.ATTACK_PREPARE) {
+                    state = State.ATTACK;
+
+                    double animationStartTick = nowTick - active.getTime(nowTick) * 20.0;
+                    weaponTrail.begin(active.clip(), animationStartTick);
+
+                    return;
+                }
+
+                startAttack(1, nowTick, ATTACK_BLEND_TICKS);
+            }
             case ATTACK_02 -> startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
             case AERIAL_ATTACK -> {
                 boolean chained = (state == State.ATTACK || state == State.RECOVERY) && attackIndex == 2;
@@ -210,7 +227,7 @@ public final class AnimationController {
                 if (state == State.GUARD_BASH) {
                     State next = guarding ? State.GUARD : State.GUARD_EXIT;
                     transitionTo(next, nowTick, GUARD_BASH_EXIT_BLEND_TICKS);
-                } else if (state == State.ATTACK || state == State.RECOVERY || isPlunging(state)) {
+                } else if (state == State.ATTACK_PREPARE || state == State.ATTACK || state == State.RECOVERY || isPlunging(state)) {
                     attackIndex = 0;
                     transitionTo(desiredLocomotion, nowTick, RECOVERY_EXIT_BLEND_TICKS);
                 }
@@ -402,7 +419,7 @@ public final class AnimationController {
             case PLUNGE -> clips.plungeEnter();
             case PLUNGE_IMPACT -> clips.plungeImpact();
             case PLUNGE_RECOVERY -> clips.plungeRecovery();
-            case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
+            case ATTACK_PREPARE, ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
     }
 

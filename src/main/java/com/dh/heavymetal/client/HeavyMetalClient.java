@@ -65,6 +65,9 @@ public final class HeavyMetalClient {
     private static int aerialLiftTick = LIFT_BLEND_TICKS;
     private static double aerialLiftTarget;
 
+    private static LocalPlayer attackInputPlayer;
+    private static ClientLevel attackInputLevel;
+
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener(ViewmodelAnimation.INSTANCE);
@@ -73,6 +76,7 @@ public final class HeavyMetalClient {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         LocalPlayer player = Minecraft.getInstance().player;
+        tickAttackInput();
         tickAerialLift(player);
         syncController(player);
         tickPlungeRotation(player);
@@ -138,15 +142,15 @@ public final class HeavyMetalClient {
     @SubscribeEvent
     public static void onMouseAttack(InputEvent.MouseButton.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (event.getAction() == InputConstants.PRESS && minecraft.options.keyAttack.matchesMouse(event.getButton()))
-            requestAttack();
+        if (minecraft.options.keyAttack.matchesMouse(event.getButton()))
+            handleAttackInput(event.getAction());
     }
 
     @SubscribeEvent
     public static void onKeyboardAttack(InputEvent.Key event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (event.getAction() == InputConstants.PRESS && minecraft.options.keyAttack.matches(event.getKey(), event.getScanCode()))
-            requestAttack();
+        if (minecraft.options.keyAttack.matches(event.getKey(), event.getScanCode()))
+            handleAttackInput(event.getAction());
     }
 
     @SubscribeEvent
@@ -159,15 +163,49 @@ public final class HeavyMetalClient {
         event.setCanceled(true);
     }
 
+    private static void handleAttackInput(int action) {
+        if (action == InputConstants.PRESS)
+            requestAttack();
+        else if (action == InputConstants.RELEASE)
+            finishAttackInput(false);
+    }
+
+    private static void finishAttackInput(boolean cancelled) {
+        if (attackInputPlayer == null)
+            return;
+
+        Minecraft minecraft = Minecraft.getInstance();
+        boolean sameSession = minecraft.player == attackInputPlayer && minecraft.level == attackInputLevel;
+
+        attackInputPlayer = null;
+        attackInputLevel = null;
+
+        if (!sameSession || minecraft.getConnection() == null)
+            return;
+
+        boolean cancel = cancelled || !canReceiveAttackInput(minecraft);
+        PacketDistributor.sendToServer(cancel ? AttackRequestPayload.CANCEL : AttackRequestPayload.RELEASE);
+    }
+
+    private static void tickAttackInput() {
+        if (attackInputPlayer == null)
+            return;
+
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!canReceiveAttackInput(minecraft)
+                || minecraft.player != attackInputPlayer
+                || minecraft.level != attackInputLevel
+                || minecraft.player.isUsingItem()
+                || !minecraft.options.keyAttack.isDown())
+            finishAttackInput(true);
+    }
+
     private static void requestAttack() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.screen != null || minecraft.getOverlay() != null || !minecraft.mouseHandler.isMouseGrabbed())
+        if (!canReceiveAttackInput(minecraft) || attackInputPlayer != null)
             return;
 
         LocalPlayer player = minecraft.player;
-        if (player == null || !player.isAlive() || player.isSpectator() || player.isSleeping() || !GreatswordTwoHanded.canUse(player))
-            return;
-
         if (isGuarding(player)) {
             PacketDistributor.sendToServer(GuardBashRequestPayload.INSTANCE);
             return;
@@ -176,7 +214,22 @@ public final class HeavyMetalClient {
         if (player.isUsingItem())
             return;
 
-        PacketDistributor.sendToServer(AttackRequestPayload.INSTANCE);
+        attackInputPlayer = player;
+        attackInputLevel = minecraft.level;
+
+        PacketDistributor.sendToServer(AttackRequestPayload.PRESS);
+    }
+
+    private static boolean canReceiveAttackInput(Minecraft minecraft) {
+        LocalPlayer player = minecraft.player;
+        return minecraft.screen == null
+                && minecraft.getOverlay() == null
+                && minecraft.mouseHandler.isMouseGrabbed()
+                && player != null
+                && player.isAlive()
+                && !player.isSpectator()
+                && !player.isSleeping()
+                && GreatswordTwoHanded.canUse(player);
     }
 
     @SubscribeEvent
@@ -225,8 +278,11 @@ public final class HeavyMetalClient {
 
         boolean fromRising = combatPhase == Phase.RISING_ATTACK;
         rotationAnchor = null;
+
+        boolean continuingAttack = combatPhase == Phase.ATTACK_PREPARE && phase == Phase.ATTACK_01;
         combatPhase = phase;
-        combatPhaseTick = player.tickCount;
+        if (!continuingAttack)
+            combatPhaseTick = player.tickCount;
 
         if (phase == Phase.GUARD_BASH)
             guardBashStartTick = player.tickCount;

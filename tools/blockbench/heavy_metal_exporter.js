@@ -115,7 +115,7 @@
             requireCondition(texture && typeof texture.getUVWidth === 'function' && typeof texture.getUVHeight === 'function', label + ': missing south-face texture.');
             const width = texture.getUVWidth();
             const height = texture.getUVHeight();
-            requireCondition(width === TEXTURE_SIZE && height === TEXTURE_SIZE, label + ': the HeavyMetal scale-2 item requires a 32 x 32 UV canvas.');
+            requireCondition(width === TEXTURE_SIZE && height === TEXTURE_SIZE, label + ': the Cleave scale-2 item requires a 32 x 32 UV canvas.');
             requireCondition(!sourceTexture || sourceTexture === texture, label + ': all weapon cubes must use the same texture.');
             sourceTexture = texture;
 
@@ -144,7 +144,7 @@
         const z = new THREE.Vector3().setFromMatrixColumn(matrix, 2);
         requireCondition(close(x.lengthSq(), 1) && close(y.lengthSq(), 1) && close(z.lengthSq(), 1)
             && close(x.dot(y), 0) && close(x.dot(z), 0) && close(y.dot(z), 0) && close(matrix.determinant(), 1),
-        name + ': animated scale, reflection or shear cannot be represented by HeavyMetal.');
+        name + ': animated scale, reflection or shear cannot be represented by Cleave.');
         return {
             position: new THREE.Vector3().setFromMatrixPosition(matrix),
             rotation: new THREE.Quaternion().setFromRotationMatrix(matrix).normalize()
@@ -570,18 +570,18 @@
                 for (const {name, content} of files)
                     zip.file(name + '.json', content);
                 const content = await zip.generateAsync({type: 'blob', compression: 'DEFLATE'});
-                Blockbench.export({type: 'HeavyMetal Animations', extensions: ['zip'], name: 'heavy_metal_animations', content, savetype: 'zip'});
+                Blockbench.export({type: 'Cleave Animations', extensions: ['zip'], name: 'cleave_animations', content, savetype: 'zip'});
             } else {
                 const file = files[0];
-                Blockbench.export({type: 'HeavyMetal Animation', extensions: ['json'], name: file.name, content: file.content});
+                Blockbench.export({type: 'Cleave Animation', extensions: ['json'], name: file.name, content: file.content});
             }
         } finally {
             exporting = false;
         }
     }
 
-    function showError(error, title = 'HeavyMetal Export Failed') {
-        console.error('[HeavyMetal Exporter]', error);
+    function showError(error, title = 'Cleave Export Failed') {
+        console.error('[Cleave Exporter]', error);
         Blockbench.showMessageBox({title, icon: 'error', message: error.message});
     }
 
@@ -596,7 +596,7 @@
         const options = Object.fromEntries(animations.map(animation => [animation.uuid, animation.name]));
         options.all = 'All animations (ZIP)';
         new Dialog('heavy_metal_export_dialog', {
-            title: 'Export HeavyMetal Animations',
+            title: 'Export Cleave Animations',
             form: {
                 animation: {label: 'Animation', type: 'select', options, value: Animation.selected?.uuid || animations[0].uuid}
             },
@@ -607,17 +607,17 @@
     }
 
     BBPlugin.register('heavy_metal_exporter', {
-        title: 'HeavyMetal Animation Exporter',
-        author: 'HeavyMetal',
+        title: 'Cleave Animation Exporter',
+        author: 'Cleave',
         icon: 'movie',
-        description: 'Bake weapon, arms, camera, timed events and blade sockets into HeavyMetal viewmodel clips at 60 Hz.',
+        description: 'Bake weapon, arms, camera, timed events and blade sockets into Cleave viewmodel clips at 60 Hz.',
         version: '1.6.2',
         min_version: '5.2.3',
         variant: 'desktop',
         tags: ['Minecraft: Java Edition', 'Animation'],
         onload() {
             exportAction = new Action('export_heavy_metal_animation', {
-                name: 'Export HeavyMetal Animations...',
+                name: 'Export Cleave Animations...',
                 icon: 'movie',
                 category: 'file',
                 condition: () => !!Project && Modes.animate,
