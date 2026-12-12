@@ -44,13 +44,16 @@ public final class GreatswordCombatController {
     public static final int HEAVY_THRESHOLD_TICKS = 6;
     public static final int HEAVY_READY_TICKS = 10;
     public static final int HEAVY_MAX_CHARGE_TICKS = 24;
+    private static final double HEAVY_CHARGE_MOVEMENT = 0.45;
 
+    private boolean heavyReleaseQueued;
     private boolean risingLaunched;
     private double attackStartY;
 
     private enum State {
         IDLE,
         ATTACK_PREPARE,
+        HEAVY_CHARGE,
         ATTACK,
         RECOVERY,
         PLUNGE_WINDUP,
@@ -93,7 +96,7 @@ public final class GreatswordCombatController {
                     startReadyAttack(player);
             }
 
-            case ATTACK_PREPARE -> { }
+            case ATTACK_PREPARE, HEAVY_CHARGE -> { }
 
             case ATTACK -> {
                 if (canChainSecond(player) && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
@@ -120,6 +123,13 @@ public final class GreatswordCombatController {
         }
     }
 
+    private void startHeavyCharge(ServerPlayer player) {
+        state = State.HEAVY_CHARGE;
+        heavyReleaseQueued = false;
+
+        sendPhase(player, CombatStatePayload.Phase.HEAVY_CHARGE);
+    }
+
     private void consumeAttackDurability(ServerPlayer player) {
         if (weapon == null || weapon.isEmpty() || player.getMainHandItem() != weapon)
             return;
@@ -136,6 +146,10 @@ public final class GreatswordCombatController {
         lastProcessedTick = player.tickCount;
         if (state == State.ATTACK_PREPARE) {
             tickAttackPreparation(player);
+            return;
+        }
+        if (state == State.HEAVY_CHARGE) {
+            tickHeavyCharge(player);
             return;
         }
 
@@ -169,7 +183,7 @@ public final class GreatswordCombatController {
     }
 
     public void releaseAttack(ServerPlayer player) {
-        if (state != State.ATTACK_PREPARE)
+        if (state != State.ATTACK_PREPARE && state != State.HEAVY_CHARGE)
             return;
 
         if (!canContinuePreparation(player)) {
@@ -177,11 +191,24 @@ public final class GreatswordCombatController {
             return;
         }
 
-        commitPreparedAttack(player);
+        int elapsed = player.tickCount - startTick;
+        if (state == State.ATTACK_PREPARE) {
+            if (elapsed < HEAVY_THRESHOLD_TICKS) {
+                commitPreparedAttack(player);
+                return;
+            }
+
+            startHeavyCharge(player);
+        }
+
+        if (elapsed >= HEAVY_READY_TICKS)
+            releaseHeavyAttack(player);
+        else
+            heavyReleaseQueued = true;
     }
 
     public void cancelAttackPreparation(ServerPlayer player) {
-        if (state == State.ATTACK_PREPARE)
+        if (state == State.ATTACK_PREPARE || state == State.HEAVY_CHARGE)
             finishRecovery(player);
     }
 
@@ -199,7 +226,23 @@ public final class GreatswordCombatController {
 
         int elapsed = player.tickCount - startTick;
         if (elapsed >= HEAVY_THRESHOLD_TICKS)
-            commitPreparedAttack(player);
+            startHeavyCharge(player);
+    }
+
+    private void tickHeavyCharge(ServerPlayer player) {
+        if (!canContinuePreparation(player)) {
+            finishRecovery(player);
+            return;
+        }
+
+        int elapsed = player.tickCount - startTick;
+        if (elapsed >= HEAVY_MAX_CHARGE_TICKS || (heavyReleaseQueued && elapsed >= HEAVY_READY_TICKS))
+            releaseHeavyAttack(player);
+    }
+
+    private void releaseHeavyAttack(ServerPlayer player) {
+
+        finishRecovery(player);
     }
 
     private void tickAttack(ServerPlayer player, int elapsed) {
@@ -331,6 +374,7 @@ public final class GreatswordCombatController {
         this.attackStartY = player.getY();
 
         state = preparing ? State.ATTACK_PREPARE : State.ATTACK;
+        heavyReleaseQueued = false;
         attackQueued = false;
         hitExecuted = false;
         cancelled = false;
@@ -418,6 +462,7 @@ public final class GreatswordCombatController {
         plungeHitPosition = null;
         risingMotion = null;
 
+        heavyReleaseQueued = false;
         attackQueued = false;
         hitExecuted = false;
         cancelled = false;
@@ -590,6 +635,7 @@ public final class GreatswordCombatController {
                 yield FOLLOW_THROUGH_MOVEMENT;
             }
             case ATTACK_PREPARE -> WINDUP_MOVEMENT;
+            case HEAVY_CHARGE -> HEAVY_CHARGE_MOVEMENT;
         };
     }
 

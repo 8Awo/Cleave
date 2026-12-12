@@ -103,6 +103,7 @@ public final class GreatswordCombatHud {
 
                 yield progress(elapsed, RISING_BUFFER_TICK);
             }
+            case HEAVY_CHARGE -> progress(elapsed, HEAVY_MAX_CHARGE_TICKS - HEAVY_THRESHOLD_TICKS);
         };
     }
 

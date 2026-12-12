@@ -66,7 +66,8 @@ public final class AnimationController {
         GUARD_BASH,
         PLUNGE,
         PLUNGE_IMPACT,
-        PLUNGE_RECOVERY
+        PLUNGE_RECOVERY,
+        HEAVY_CHARGE
     }
 
     private final ViewmodelAnimation.Clips clips;
@@ -126,7 +127,7 @@ public final class AnimationController {
             return;
         }
 
-        if (state == State.ATTACK_PREPARE || state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH)
+        if (state == State.ATTACK_PREPARE || state == State.HEAVY_CHARGE || state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH)
             return;
         if (updateGuard(nowTick, guarding, desired))
             return;
@@ -227,7 +228,7 @@ public final class AnimationController {
                 if (state == State.GUARD_BASH) {
                     State next = guarding ? State.GUARD : State.GUARD_EXIT;
                     transitionTo(next, nowTick, GUARD_BASH_EXIT_BLEND_TICKS);
-                } else if (state == State.ATTACK_PREPARE || state == State.ATTACK || state == State.RECOVERY || isPlunging(state)) {
+                } else if (state == State.ATTACK_PREPARE || state == State.HEAVY_CHARGE || state == State.ATTACK || state == State.RECOVERY || isPlunging(state)) {
                     attackIndex = 0;
                     transitionTo(desiredLocomotion, nowTick, RECOVERY_EXIT_BLEND_TICKS);
                 }
@@ -243,6 +244,7 @@ public final class AnimationController {
                 return;
             }
             case RISING_ATTACK -> startAttack(4, nowTick, 4.0);
+            case HEAVY_CHARGE -> transitionTo(State.HEAVY_CHARGE, nowTick, 2.0);
         }
 
         if (phase != Phase.IDLE && elapsedTicks > 0) {
@@ -419,6 +421,7 @@ public final class AnimationController {
             case PLUNGE -> clips.plungeEnter();
             case PLUNGE_IMPACT -> clips.plungeImpact();
             case PLUNGE_RECOVERY -> clips.plungeRecovery();
+            case HEAVY_CHARGE -> clips.heavyCharge();
             case ATTACK_PREPARE, ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
         };
     }
