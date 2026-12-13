@@ -245,6 +245,7 @@ public final class AnimationController {
             }
             case RISING_ATTACK -> startAttack(4, nowTick, 4.0);
             case HEAVY_CHARGE -> transitionTo(State.HEAVY_CHARGE, nowTick, 2.0);
+            case HEAVY_ATTACK -> startAttack(5, nowTick, 2.0);
         }
 
         if (phase != Phase.IDLE && elapsedTicks > 0) {
@@ -255,7 +256,8 @@ public final class AnimationController {
         if (state == State.ATTACK && (phase == Phase.ATTACK_01
                 || phase == Phase.ATTACK_02
                 || phase == Phase.AERIAL_ATTACK
-                || phase == Phase.RISING_ATTACK))
+                || phase == Phase.RISING_ATTACK
+                || phase == Phase.HEAVY_ATTACK))
             weaponTrail.begin(active.clip(), nowTick - elapsedTicks);
     }
 

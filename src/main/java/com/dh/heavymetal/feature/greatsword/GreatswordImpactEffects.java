@@ -24,6 +24,7 @@ public final class GreatswordImpactEffects {
             case SECOND -> level.sendParticles(ParticleTypes.CRIT, position.x, position.y, position.z, 10, 0.12, 0.08, 0.12, 0.18);
             case RISING -> level.sendParticles(ParticleTypes.CRIT, position.x, position.y, position.z, 7, 0.05, 0.18, 0.05, 0.14);
             case AERIAL -> level.sendParticles(ParticleTypes.CRIT, position.x, position.y, position.z, 5, 0.10, 0.04, 0.10, 0.10);
+            case HEAVY -> level.sendParticles(ParticleTypes.CRIT, position.x, position.y, position.z, 12, 0.08, 0.08, 0.08, 0.22);
         }
     }
 

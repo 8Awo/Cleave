@@ -4,7 +4,8 @@ public enum GreatswordAttack {
     FIRST(28, 16, 23, 3.5, 2.5, 3.5, 1.0F, 1.4F, -70.0F, 0.0F),
     SECOND(28, 17, 23, 3.5, 2.5, 3.5, 1.2F, 1.2F, 70.0F, 0.0F),
     AERIAL(30, 13, 0, 3.5, 2.5, 3.5, 0.7F, 0.25F, 0.0F, 0.0F),
-    RISING(26, 12, 0, 2.0, 3.0, 3.5, 0.65F, 0.25F, 0.0F, 0.95F);
+    RISING(26, 12, 0, 2.0, 3.0, 3.5, 0.65F, 0.25F, 0.0F, 0.95F),
+    HEAVY(24, 5, 0, 1.35, 1.8, 5.0, 1.3F, 1.6F, 0.0F, 0.0F);
 
     public final int durationTicks;
     public final int hitTick;

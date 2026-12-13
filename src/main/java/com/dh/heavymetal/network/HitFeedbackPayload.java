@@ -11,6 +11,7 @@ public record HitFeedbackPayload(int attackIndex, int hitCount) implements Custo
     public static final int GUARD_BASH = 3;
     public static final int AERIAL = 4;
     public static final int RISING = 5;
+    public static final int HEAVY = 6;
 
     public static final StreamCodec<ByteBuf, HitFeedbackPayload> STREAM_CODEC = StreamCodec.of(
             (buffer, payload) -> {

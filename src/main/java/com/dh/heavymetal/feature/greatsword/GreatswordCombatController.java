@@ -44,7 +44,11 @@ public final class GreatswordCombatController {
     public static final int HEAVY_THRESHOLD_TICKS = 6;
     public static final int HEAVY_READY_TICKS = 10;
     public static final int HEAVY_MAX_CHARGE_TICKS = 24;
+
     private static final double HEAVY_CHARGE_MOVEMENT = 0.45;
+    private static final float HEAVY_MAX_DAMAGE_MULTIPLIER = 2.0F;
+
+    private float heavyDamageMultiplier = GreatswordAttack.HEAVY.damageMultiplier;
 
     private boolean heavyReleaseQueued;
     private boolean risingLaunched;
@@ -241,8 +245,12 @@ public final class GreatswordCombatController {
     }
 
     private void releaseHeavyAttack(ServerPlayer player) {
+        int elapsed = player.tickCount - startTick;
+        float charge = Math.clamp((float) (elapsed - HEAVY_READY_TICKS) / (HEAVY_MAX_CHARGE_TICKS - HEAVY_READY_TICKS), 0.0F, 1.0F);
+        float minDamage = GreatswordAttack.HEAVY.damageMultiplier;
 
-        finishRecovery(player);
+        heavyDamageMultiplier = minDamage + (HEAVY_MAX_DAMAGE_MULTIPLIER - minDamage) * charge;
+        startAttack(player, GreatswordAttack.HEAVY);
     }
 
     private void tickAttack(ServerPlayer player, int elapsed) {
@@ -276,7 +284,9 @@ public final class GreatswordCombatController {
                 if (attack == GreatswordAttack.RISING) {
                     risingMotion = new RisingMotion();
                     hitCount = GreatswordHitbox.attack(player, attack, aim, target -> risingMotion.addTarget(player, target));
-                } else
+                } else if (attack == GreatswordAttack.HEAVY)
+                    hitCount = GreatswordHitbox.attack(player, attack, aim, null, heavyDamageMultiplier);
+                else
                     hitCount = GreatswordHitbox.attack(player, attack, aim);
 
                 if (hitCount > 0) {
@@ -321,7 +331,7 @@ public final class GreatswordCombatController {
         if (elapsed < attack.durationTicks)
             return;
 
-        if (attack == GreatswordAttack.AERIAL || attack == GreatswordAttack.RISING)
+        if (attack == GreatswordAttack.AERIAL || attack == GreatswordAttack.RISING || attack == GreatswordAttack.HEAVY)
             finishRecovery(player);
         else if (attackQueued && canChainSecond(player))
             startAttack(player, GreatswordAttack.SECOND);
@@ -387,6 +397,7 @@ public final class GreatswordCombatController {
             case SECOND -> CombatStatePayload.Phase.ATTACK_02;
             case AERIAL -> CombatStatePayload.Phase.AERIAL_ATTACK;
             case RISING -> CombatStatePayload.Phase.RISING_ATTACK;
+            case HEAVY -> CombatStatePayload.Phase.HEAVY_ATTACK;
         });
     }
 
@@ -645,6 +656,7 @@ public final class GreatswordCombatController {
             case SECOND -> 2;
             case AERIAL -> HitFeedbackPayload.AERIAL;
             case RISING -> HitFeedbackPayload.RISING;
+            case HEAVY -> HitFeedbackPayload.HEAVY;
         };
 
         GreatswordSounds.playImpact(player, attack);

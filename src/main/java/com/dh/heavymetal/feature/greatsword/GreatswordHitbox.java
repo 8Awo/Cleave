@@ -23,6 +23,10 @@ public final class GreatswordHitbox {
     }
 
     public static int attack(ServerPlayer player, GreatswordAttack attack, GreatswordAim aim, Consumer<LivingEntity> onLaunch) {
+        return attack(player, attack, aim, onLaunch, attack.damageMultiplier);
+    }
+
+    public static int attack(ServerPlayer player, GreatswordAttack attack, GreatswordAim aim, Consumer<LivingEntity> onLaunch, float damageMultiplier) {
         Vec3 forward = aim.direction();
         ItemStack weapon = player.getMainHandItem();
         DamageSource source = player.damageSources().playerAttack(player);
@@ -40,7 +44,7 @@ public final class GreatswordHitbox {
                 break;
 
             float damage = EnchantmentHelper.modifyDamage(player.serverLevel(), weapon, target, source, baseDamage);
-            damage *= attack.damageMultiplier;
+            damage *= damageMultiplier;
             if (!Float.isFinite(damage) || damage <= 0.0F)
                 continue;
 
