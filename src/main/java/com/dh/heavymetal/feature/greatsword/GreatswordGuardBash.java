@@ -54,7 +54,7 @@ public final class GreatswordGuardBash {
         COOLDOWNS.put(player, now + COOLDOWN_TICKS);
         ACTIVE.put(player, new BashState(player));
 
-        PacketDistributor.sendToPlayer(player, new CombatStatePayload(CombatStatePayload.Phase.GUARD_BASH));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new CombatStatePayload(player.getId(), CombatStatePayload.Phase.GUARD_BASH, 0));
     }
 
     public static void tick(ServerPlayer player) {
@@ -94,6 +94,11 @@ public final class GreatswordGuardBash {
         return ACTIVE.containsKey(player);
     }
 
+    static int elapsedTicks(ServerPlayer player) {
+        BashState state = ACTIVE.get(player);
+        return state == null ? -1 : player.tickCount - state.startTick;
+    }
+
     private static boolean isGuarding(ServerPlayer player) {
         return player.isAlive()
                 && !player.isSpectator()
@@ -107,7 +112,7 @@ public final class GreatswordGuardBash {
     private static void finish(ServerPlayer player) {
         ACTIVE.remove(player);
 
-        PacketDistributor.sendToPlayer(player, new CombatStatePayload(CombatStatePayload.Phase.IDLE));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new CombatStatePayload(player.getId(), CombatStatePayload.Phase.IDLE, 0));
     }
 
     private static void applyBash(ServerPlayer player) {
@@ -132,7 +137,7 @@ public final class GreatswordGuardBash {
         GreatswordSounds.GUARD_BASH.play(player);
         if (hitCount > 0) {
             GreatswordSounds.GUARD_BASH_IMPACT.play(player);
-            PacketDistributor.sendToPlayer(player, new HitFeedbackPayload(HitFeedbackPayload.GUARD_BASH, hitCount));
+            PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new HitFeedbackPayload(player.getId(), HitFeedbackPayload.GUARD_BASH, hitCount));
         }
     }
 

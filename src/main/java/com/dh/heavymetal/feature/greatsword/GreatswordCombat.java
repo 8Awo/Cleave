@@ -1,8 +1,10 @@
 package com.dh.heavymetal.feature.greatsword;
 
 import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
+import com.dh.heavymetal.network.CombatStatePayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -12,6 +14,22 @@ public final class GreatswordCombat {
 
     private static final int KNOCKBACK_GROUND_GRACE_TICKS = 5;
     private static final Map<ServerPlayer, Integer> AERIAL_BLOCKS = new HashMap<>();
+
+    public static void syncTo(ServerPlayer player, ServerPlayer viewer) {
+        int bashTicks = GreatswordGuardBash.elapsedTicks(player);
+        if (bashTicks >= 0) {
+            PacketDistributor.sendToPlayer(viewer, new CombatStatePayload(player.getId(), CombatStatePayload.Phase.GUARD_BASH, bashTicks));
+            return;
+        }
+
+        GreatswordCombatController controller = CONTROLLERS.get(player);
+        if (controller == null)
+            return;
+
+        CombatStatePayload payload = controller.snapshot(player);
+        if (payload.phase() != CombatStatePayload.Phase.IDLE)
+            PacketDistributor.sendToPlayer(viewer, payload);
+    }
 
     public static void onKnockback(ServerPlayer player) {
         AERIAL_BLOCKS.put(player, player.tickCount);

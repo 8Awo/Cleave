@@ -64,7 +64,7 @@ public final class GreatswordCombatEvents {
 
         GreatswordGuardRecoil.queue(player, event.getDamageSource(), blockedDamage);
         GreatswordSounds.playGuardImpact(player, blockedDamage);
-        PacketDistributor.sendToPlayer(player, new GuardImpactPayload(blockedDamage));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new GuardImpactPayload(player.getId(), blockedDamage));
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -77,6 +77,12 @@ public final class GreatswordCombatEvents {
 
         if (!event.isCanceled() && event.getStrength() > 0.0F)
             GreatswordCombat.onKnockback(player);
+    }
+
+    @SubscribeEvent
+    public static void onStartTracking(PlayerEvent.StartTracking event) {
+        if (event.getEntity() instanceof ServerPlayer viewer && event.getTarget() instanceof ServerPlayer player)
+            GreatswordCombat.syncTo(player, viewer);
     }
 
     @SubscribeEvent

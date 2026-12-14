@@ -2,11 +2,12 @@ package com.dh.heavymetal.network;
 
 import com.dh.heavymetal.HeavyMetal;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.network.VarInt;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-public record CombatStatePayload(Phase phase) implements CustomPacketPayload {
+public record CombatStatePayload(int entityId, Phase phase, int elapsedTicks) implements CustomPacketPayload {
     public enum Phase {
         IDLE(0),
         ATTACK_01(1),
@@ -45,8 +46,12 @@ public record CombatStatePayload(Phase phase) implements CustomPacketPayload {
     public static final Type<CombatStatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(HeavyMetal.MOD_ID, "combat_state"));
 
     public static final StreamCodec<ByteBuf, CombatStatePayload> STREAM_CODEC = StreamCodec.of(
-            (buffer, payload) -> buffer.writeByte(payload.phase().id),
-            buffer -> new CombatStatePayload(Phase.fromId(buffer.readUnsignedByte()))
+            (buffer, payload) -> {
+                VarInt.write(buffer, payload.entityId());
+                buffer.writeByte(payload.phase().id);
+                VarInt.write(buffer, payload.elapsedTicks());
+            },
+            buffer -> new CombatStatePayload(VarInt.read(buffer), Phase.fromId(buffer.readUnsignedByte()), VarInt.read(buffer))
     );
 
     @Override

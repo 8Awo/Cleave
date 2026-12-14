@@ -5,6 +5,7 @@ import com.dh.heavymetal.feature.greatsword.aerial.PlungeMotion;
 import com.dh.heavymetal.feature.greatsword.aerial.RisingMotion;
 import com.dh.heavymetal.feature.greatsword.enchantment.GreatswordEnchantments;
 import com.dh.heavymetal.network.CombatStatePayload;
+import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import com.dh.heavymetal.network.HitFeedbackPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -135,7 +136,7 @@ public final class GreatswordCombatController {
             cancelled = true;
             attackQueued = false;
 
-            sendPhase(player, CombatStatePayload.Phase.IDLE);
+            sendPhase(player);
         }
 
         int elapsed = player.tickCount - startTick;
@@ -286,12 +287,7 @@ public final class GreatswordCombatController {
         risingLaunched = false;
         rotationAnchor = null;
 
-        sendPhase(player, switch (attack) {
-            case FIRST -> CombatStatePayload.Phase.ATTACK_01;
-            case SECOND -> CombatStatePayload.Phase.ATTACK_02;
-            case AERIAL -> CombatStatePayload.Phase.AERIAL_ATTACK;
-            case RISING -> CombatStatePayload.Phase.RISING_ATTACK;
-        });
+        sendPhase(player);
     }
 
     private boolean canLaunchRising(ServerPlayer player) {
@@ -314,7 +310,7 @@ public final class GreatswordCombatController {
         rotationAnchor = null;
 
         if (!cancelled)
-            sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.RECOVERY_01 : CombatStatePayload.Phase.RECOVERY_02);
+            sendPhase(player);
     }
 
     private boolean canChainAerial(ServerPlayer player, boolean aerialRequested) {
@@ -366,7 +362,7 @@ public final class GreatswordCombatController {
         swingSoundPlayed = false;
         risingLaunched = false;
 
-        sendPhase(player, CombatStatePayload.Phase.IDLE);
+        sendPhase(player);
     }
 
     private boolean tryStartPlunge(ServerPlayer player) {
@@ -379,7 +375,7 @@ public final class GreatswordCombatController {
         rotationAnchor = null;
         plungeHitPosition = null;
 
-        sendPhase(player, CombatStatePayload.Phase.PLUNGE);
+        sendPhase(player);
 
         return true;
     }
@@ -462,7 +458,7 @@ public final class GreatswordCombatController {
         GreatswordImpactEffects.spawnPlungeImpact(player);
 
         discardPlunge();
-        sendPhase(player, CombatStatePayload.Phase.PLUNGE_RECOVERY);
+        sendPhase(player);
     }
 
     public boolean tryNegatePlungeFall(ServerPlayer player) {
@@ -543,11 +539,33 @@ public final class GreatswordCombatController {
         };
 
         GreatswordSounds.playImpact(player, attack);
-        PacketDistributor.sendToPlayer(player, new HitFeedbackPayload(attackIndex, hitCount));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new HitFeedbackPayload(player.getId(), attackIndex, hitCount));
     }
 
-    private void sendPhase(ServerPlayer player, CombatStatePayload.Phase phase) {
-        PacketDistributor.sendToPlayer(player, new CombatStatePayload(phase));
+    private void sendPhase(ServerPlayer player) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, snapshot(player));
+    }
+
+    CombatStatePayload snapshot(ServerPlayer player) {
+        if (cancelled || state == State.IDLE)
+            return new CombatStatePayload(player.getId(), Phase.IDLE, 0);
+
+        Phase phase = switch (state) {
+            case ATTACK -> switch (attack) {
+                case FIRST -> Phase.ATTACK_01;
+                case SECOND -> Phase.ATTACK_02;
+                case AERIAL -> Phase.AERIAL_ATTACK;
+                case RISING -> Phase.RISING_ATTACK;
+            };
+            case RECOVERY -> attack == GreatswordAttack.FIRST ? Phase.RECOVERY_01 : Phase.RECOVERY_02;
+            case PLUNGE_WINDUP, PLUNGE -> Phase.PLUNGE;
+            case PLUNGE_RECOVERY -> Phase.PLUNGE_RECOVERY;
+            case IDLE -> Phase.IDLE;
+        };
+
+        // Descent resets the server timer, but the animation includes the windup.
+        int elapsed = player.tickCount - startTick + (state == State.PLUNGE ? PLUNGE_WINDUP_TICKS : 0);
+        return new CombatStatePayload(player.getId(), phase, elapsed);
     }
 
     public boolean isIdle() {

@@ -11,7 +11,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class ModNetworking {
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("9");
+        PayloadRegistrar registrar = event.registrar("10");
         registrar.playToServer(
                 AttackRequestPayload.TYPE,
                 AttackRequestPayload.STREAM_CODEC,
@@ -28,7 +28,7 @@ public final class ModNetworking {
         registrar.playToClient(
                 CombatStatePayload.TYPE,
                 CombatStatePayload.STREAM_CODEC,
-                (payload, context) -> HeavyMetalClient.onCombatPhase(payload.phase())
+                (payload, context) -> HeavyMetalClient.onCombatPhase(payload)
         );
         registrar.playToClient(
                 HitFeedbackPayload.TYPE,

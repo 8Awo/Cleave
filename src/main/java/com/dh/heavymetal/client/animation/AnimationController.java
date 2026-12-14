@@ -41,12 +41,7 @@ public final class AnimationController {
     private static final double PLUNGE_SWAY_FREQUENCY = 3.0;
     private static final double PLUNGE_SWAY_BLEND_TICKS = 2.0;
 
-    private static final double HIT_STOP_RATE = 0.15;
-
-    private double hitStopDurationTicks;
-    private double hitStopRecoverTicks;
-
-    private double hitStopStartTick = Double.NEGATIVE_INFINITY;
+    private final HitStop hitStop = new HitStop();
     private double lastSampleTick = Double.NEGATIVE_INFINITY;
 
     public enum State {
@@ -164,28 +159,11 @@ public final class AnimationController {
         if (state != State.ATTACK && state != State.GUARD_BASH)
             return;
 
-        double elapsed = nowTick - hitStopStartTick;
-        if (elapsed < hitStopDurationTicks + hitStopRecoverTicks)
-            return;
-
-        hitStopDurationTicks = durationTicks;
-        hitStopRecoverTicks = Math.max(3.0, durationTicks * 1.5);
-        hitStopStartTick = Math.max(nowTick, lastSampleTick);
+        hitStop.trigger(Math.max(nowTick, lastSampleTick), durationTicks);
     }
 
     public double getAnimationTick(double nowTick) {
-        double elapsed = nowTick - hitStopStartTick;
-        double duration = hitStopDurationTicks + hitStopRecoverTicks;
-        if (elapsed <= 0.0 || elapsed >= duration)
-            return nowTick;
-        if (elapsed <= hitStopDurationTicks)
-            return hitStopStartTick + elapsed * HIT_STOP_RATE;
-
-        double lostTicks = hitStopDurationTicks * (1.0 - HIT_STOP_RATE);
-        double recoveryElapsed = elapsed - hitStopDurationTicks;
-        double recoveryRate = 1.0 + lostTicks / hitStopRecoverTicks;
-
-        return hitStopStartTick + hitStopDurationTicks * HIT_STOP_RATE + recoveryElapsed * recoveryRate;
+        return hitStop.sample(nowTick);
     }
 
     public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
@@ -287,7 +265,7 @@ public final class AnimationController {
         active.updateNotifies(nowTick, notifyHandler);
 
         ViewmodelAnimation.Pose source = sample(nowTick);
-        hitStopStartTick = Double.NEGATIVE_INFINITY;
+        hitStop.reset();
         returnPose = null;
         returnBlendTicks = 0.0;
 
