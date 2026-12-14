@@ -1,12 +1,12 @@
 # Cleave Animation Exporter
 
-Cleave의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.6.2에서는 이미 전역 회전이 활성화된 팔의 로컬 회전값도 변환할 수 있습니다. 이벤트 마커에는 `hm:` 접두사가 필요하지 않습니다.
+Cleave의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 JSON으로 내보내는 로컬 플러그인입니다. 버전 1.6.2에서는 이미 전역 회전이 활성화된 팔의 로컬 회전값도 변환할 수 있습니다. 이벤트 마커에는 `cleave:` 접두사를 선택적으로 붙일 수 있습니다.
 
 ## 설치 및 사용
 
 1. Blockbench Desktop 5.2.3 이상에서 **File → Plugins**를 엽니다.
 2. **Cameras** 플러그인을 설치하고 활성화합니다.
-3. Plugins 창의 **Load Plugin from File** 버튼(파일 아이콘)을 눌러 같은 폴더의 **heavy_metal_exporter.js**를 선택합니다. 파일 이름은 그대로 유지하세요.
+3. Plugins 창의 **Load Plugin from File** 버튼(파일 아이콘)을 눌러 같은 폴더의 **cleave_exporter.js**를 선택합니다. 파일 이름은 그대로 유지하세요.
 4. 대검 `.bbmodel` 프로젝트를 열고 **Animate** 모드로 전환합니다.
 5. **File → Export → Export Cleave Animations...**를 선택합니다.
 6. 애니메이션을 선택합니다. 현재 선택한 애니메이션이 기본값입니다. **All animations (ZIP)**를 선택하면 모든 클립을 개별 JSON으로 묶어 저장합니다.
@@ -15,7 +15,7 @@ Cleave의 대검, 카메라, 양팔 1인칭 애니메이션을 Blockbench에서 
 이전 버전을 같은 파일에서 불러왔다면 Plugins 창에서 플러그인을 Reload하면 됩니다. 다른 위치의 복사본을 사용 중이라면 이 폴더의 최신 파일을 선택하세요.
 
 ```text
-src/main/resources/assets/heavy_metal/animations/greatsword/
+src/main/resources/assets/cleave/animations/greatsword/
 ```
 
 게임을 실행 중이라면 리소스 리로드(F3 + T)를 통해 변경된 무기 애니메이션을 읽을 수 있습니다. 기존 리소스 파일은 플러그인이 자동으로 덮어쓰지 않습니다.
@@ -162,7 +162,7 @@ Animate 모드에서 클립을 선택한 후 타임라인의 **Set Marker**(Ctrl
 
 ## 현재 런타임 호환성
 
-[HeavyMetal 1d079ab](https://github.com/zinkaive/HeavyMetal/commit/1d079ab)의 `ViewmodelAnimation`은 무기, 카메라, 양팔, Notify, Notify State 및 BladeRig를 읽습니다.
+Cleave의 [ViewmodelAnimation](../../src/main/java/com/dh/cleave/client/animation/ViewmodelAnimation.java)은 무기, 카메라, 양팔, Notify, Notify State 및 BladeRig를 읽습니다.
 
 1.5.0은 최신 런타임의 허용 타입과 일치하게 `notifies`에는 `sound`, `hit`, `equip_sound`를, `states`에는 `trail`만 기록합니다. 기존 Transform과 BladeRig의 규약은 유지됩니다. 구형 `hit` State가 들어 있는 공격 JSON은 새 런타임에서 로드되지 않으므로 공격 클립을 다시 내보내야 합니다.
 

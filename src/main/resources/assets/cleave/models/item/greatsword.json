@@ -1,0 +1,18 @@
+{
+  "loader": "neoforge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "cleave:item/greatsword"
+  },
+  "base": {
+    "parent": "cleave:item/greatsword_held"
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "cleave:item/greatsword_icon"
+      }
+    }
+  }
+}

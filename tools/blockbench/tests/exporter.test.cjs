@@ -157,13 +157,13 @@ function harness({duration = 0.021, badSample = false, scale = false, duplicate 
     let plugin, action, dialog;
     const sandbox = {THREE, JSZip, performance, console: {error() {}}, Project: {name: 'greatsword', texture_width: 16, texture_height: 16}, Modes: {animate: true},
         BBPlugin: {register(id, options) {plugin = options;}},
-        Action: class {constructor(id, cfg) {if (id === 'export_heavy_metal_animation') action = this; Object.assign(this, cfg);} delete() {}},
+        Action: class {constructor(id, cfg) {if (id === 'export_cleave_animation') action = this; Object.assign(this, cfg);} delete() {}},
         MenuBar: {addAction() {}}, Dialog: class {constructor(idOrOptions, options) {dialog = options || idOrOptions;} show() {}},
         Blockbench: {export(options) {output.push(options);}, showMessageBox(options) {messages.push(options.message);}, showQuickMessage() {}},
         Group: {all: groups}, Outliner: {elements}, OutlinerElement: {types: {camera: function CameraElement() {}}},
         Animation: animation, Animator: animator, Timeline: timeline, Canvas: {scene}
     };
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'heavy_metal_exporter.js'), 'utf8'), sandbox);
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'cleave_exporter.js'), 'utf8'), sandbox);
     plugin.onload();
     async function run(choice = 'b') {
         action.click();
@@ -275,10 +275,10 @@ function conversionHarness({leftGlobal = false, blendWeight = ''} = {}) {
         MenuBar: {addAction() {}}, Action: class {constructor(id, cfg) {actions.set(id, cfg);} delete() {}},
         Dialog: class {constructor(id, cfg) {dialog = cfg;} show() {}},
         Blockbench: {showMessageBox(options) {messages.push(options.message);}, showQuickMessage() {}}};
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'heavy_metal_exporter.js'), 'utf8'), sandbox);
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'cleave_exporter.js'), 'utf8'), sandbox);
     plugin.onload();
     function convert(scope = 'selected', includeGlobal = false) {
-        actions.get('heavy_metal_convert_arm_rotations').click();
+        actions.get('cleave_convert_arm_rotations').click();
         dialog.onConfirm({scope, includeGlobal});
     }
     return {clip, playing, Timeline, sample, convert, messages, undo};
@@ -600,7 +600,7 @@ test('timed markers export single hit notifies and paired trail windows without 
 });
 
 test('equip sound markers export the runtime notify type with or without the optional prefix', async () => {
-    for (const marker of ['equip_sound', 'hm:equip_sound']) {
+    for (const marker of ['equip_sound', 'cleave:equip_sound', 'hm:equip_sound']) {
         const h = harness({duration: 1});
         h.animations[1].name = 'equip';
         h.animations[1].markers = [{name: marker, time: 0.25}];
