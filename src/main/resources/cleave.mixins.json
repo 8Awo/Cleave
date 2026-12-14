@@ -1,0 +1,22 @@
+{
+  "required": true,
+  "package": "com.dh.cleave.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ItemEntityMixin"
+  ],
+  "client": [
+    "client.CameraMixin",
+    "client.GameRendererMixin",
+    "client.EntityMixin",
+    "client.ItemEntityRendererMixin",
+    "client.ItemPickupParticleMixin",
+    "client.MinecraftMixin",
+    "client.PlayerModelMixin",
+    "client.PlayerItemInHandLayerMixin",
+    "client.GuiMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

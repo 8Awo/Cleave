@@ -1,0 +1,17 @@
+package com.dh.cleave.client.greatsword;
+
+import com.dh.cleave.client.animation.ViewmodelAnimation;
+import com.dh.cleave.feature.greatsword.GreatswordSounds;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+
+public final class GreatswordNotifyHandler {
+    public static void onNotify(ViewmodelAnimation.Notify notify) {
+        if (!notify.type().equals("equip_sound"))
+            return;
+
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null)
+            GreatswordSounds.EQUIP.play(player);
+    }
+}
