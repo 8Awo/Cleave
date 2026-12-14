@@ -20,6 +20,7 @@ public final class GreatswordCombatHud {
     private static final int WIDTH = 15;
     private static final int HEIGHT = 3;
     private static final int OFFSET_Y = 8;
+    private static final int SECOND_READY_TICK = GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS;
 
     private static final ResourceLocation BACKGROUND = ResourceLocation.fromNamespaceAndPath(Cleave.MOD_ID, "textures/gui/attack_bar_background.png");
     private static final ResourceLocation PROGRESS = ResourceLocation.fromNamespaceAndPath(Cleave.MOD_ID, "textures/gui/attack_bar_progress.png");
@@ -61,47 +62,27 @@ public final class GreatswordCombatHud {
         }
 
         float elapsed = CleaveClient.getCombatElapsed(player, partialTick);
-        int secondReadyTick = GreatswordAttack.SECOND.durationTicks + GreatswordAttack.SECOND.recoveryTicks - RECOVERY_CANCEL_TICKS;
-
-        boolean hasAerial = GreatswordEnchantments.hasAerialAttack(player);
-        boolean aerialUnavailable = hasAerial && !player.onGround() && (CleaveClient.hasUsedAerialAttack() || player.fallDistance > AerialMotion.MAX_ATTACK_FALL_DISTANCE);
+        boolean airborne = !player.onGround();
+        boolean hasAerial = airborne && GreatswordEnchantments.hasAerialAttack(player);
+        boolean aerialUnavailable = hasAerial && (CleaveClient.hasUsedAerialAttack() || player.fallDistance > AerialMotion.MAX_ATTACK_FALL_DISTANCE);
 
         return switch (CleaveClient.getCombatPhase()) {
             case IDLE -> aerialUnavailable ? 0.0F : 1.0F;
-            case AERIAL_ATTACK -> {
-                if (!player.onGround() && GreatswordEnchantments.hasPlungeAttack(player))
-                    yield progress(elapsed, PLUNGE_BUFFER_TICK);
-
-                yield 0.0F;
-            }
-
-            case PLUNGE -> 0.0F;
+            case AERIAL_ATTACK -> airborne && GreatswordEnchantments.hasPlungeAttack(player) ? progress(elapsed, PLUNGE_BUFFER_TICK) : 0.0F;
+            case PLUNGE, GUARD_BASH -> 0.0F;
             case PLUNGE_RECOVERY -> progress(elapsed, PLUNGE_RECOVERY_TICKS);
             case ATTACK_01 -> progress(elapsed, GreatswordAttack.FIRST.durationTicks - INPUT_BUFFER_TICKS);
-            case ATTACK_02 -> {
-                if (!player.onGround() && hasAerial) {
-                    if (aerialUnavailable)
-                        yield 0.0F;
-                    yield progress(elapsed, AERIAL_BUFFER_TICK);
-                }
-                yield progress(elapsed, secondReadyTick);
-            }
+            case ATTACK_02 -> aerialUnavailable ? 0.0F : progress(elapsed, hasAerial ? AERIAL_BUFFER_TICK : SECOND_READY_TICK);
             case RECOVERY_01 -> elapsed < RECOVERY_CHAIN_TICKS ? 1.0F : progress(elapsed, GreatswordAttack.FIRST.recoveryTicks - RECOVERY_CANCEL_TICKS);
             case RECOVERY_02 -> {
                 if (aerialUnavailable)
                     yield 0.0F;
-                if (hasAerial && !player.onGround() && elapsed < AERIAL_CHAIN_TICKS)
+                if (hasAerial && elapsed < AERIAL_CHAIN_TICKS)
                     yield 1.0F;
 
-                yield progress(GreatswordAttack.SECOND.durationTicks + elapsed, secondReadyTick);
+                yield progress(GreatswordAttack.SECOND.durationTicks + elapsed, SECOND_READY_TICK);
             }
-            case GUARD_BASH -> 0.0F;
-            case RISING_ATTACK -> {
-                if (player.onGround() || aerialUnavailable)
-                    yield 0.0F;
-
-                yield progress(elapsed, RISING_BUFFER_TICK);
-            }
+            case RISING_ATTACK -> airborne && !aerialUnavailable ? progress(elapsed, RISING_BUFFER_TICK) : 0.0F;
         };
     }
 

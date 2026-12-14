@@ -65,10 +65,8 @@ public final class GreatswordPlayerRenderer {
         if (!model.riding)
             poseLegs(model, pose[STRIDE] * hand, amount, grounded);
 
-        // Follow the aim most closely when the blade crosses the target.
         float forward = Math.max(0, Mth.cos(pose[BLADE_YAW] * Mth.DEG_TO_RAD)) * Mth.cos(pose[BLADE_LIFT] * Mth.DEG_TO_RAD);
         float aim = 0.24F + 0.76F * forward * forward;
-        // Leave room for the head when looking down over the raised arms.
         float windup = Math.clamp((pose[BLADE_YAW] - 76) / 50, 0.0F, 1.0F);
         float clearance = windup * Math.max(0, hand * Mth.sin(headYaw * Mth.DEG_TO_RAD) * Mth.sin(headPitch * Mth.DEG_TO_RAD));
         float guardDrop = pose[BRACE] * Math.max(0, headPitch - 45) * 0.28F;
@@ -99,14 +97,12 @@ public final class GreatswordPlayerRenderer {
         scratch.set(0, 12, 0).rotateX(base).add(-12 * torso.m10, -12 * torso.m11, -12 * torso.m12);
         body.setPos(body.x + scratch.x, body.y + scratch.y, body.z + scratch.z);
         setRotation(body, torso);
-        // Align the neck with the torso and move it halfway back toward the shoulders as it leans.
         head.setPos(head.x + scratch.x, body.y, head.z + scratch.z + torso.m12);
         torso.transform(0, 2, 0, shoulders).add(body.x, body.y, body.z);
     }
 
     private static void poseHead(PlayerModel<?> model, float[] pose, int hand, float bank) {
         ModelPart head = model.head;
-        // Preserve the player's look direction near the limits of neck rotation.
         float yawWeight = Math.clamp((85 - Math.abs(Mth.wrapDegrees(head.yRot * Mth.RAD_TO_DEG))) / 35, 0.0F, 1.0F);
         float pitchWeight = Math.clamp((90 - Math.abs(head.xRot * Mth.RAD_TO_DEG)) / 35, 0.0F, 1.0F);
         head.yRot += pose[HEAD_YAW] * hand * yawWeight * Mth.DEG_TO_RAD;
@@ -123,7 +119,6 @@ public final class GreatswordPlayerRenderer {
             return;
         }
 
-        // Keep the feet planted while standing, and give vanilla walking priority once moving.
         float stance = 1 - Math.clamp(amount * 1.5F, 0.0F, 1.0F);
         float step = Math.clamp(stride / 15, -1.0F, 1.0F) * stance;
         model.rightLeg.z += step * 0.9F;

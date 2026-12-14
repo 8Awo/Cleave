@@ -47,15 +47,12 @@ public final class CleaveClient {
     private static final double MAX_LIFT_VELOCITY = 0.08;
 
     private static final int PLUNGE_LOOK_BLEND_TICKS = 16;
-    private static final int RISING_LIFT_BLEND_TICKS = 5;
-    private static int aerialLiftDuration = LIFT_BLEND_TICKS;
 
-    private static LocalPlayer controllerPlayer;
-    private static AnimationController controller;
     private static final ViewmodelInertia INERTIA = new ViewmodelInertia();
     private static final CameraImpulse CAMERA_IMPULSE = new CameraImpulse();
     private static final GuardImpact GUARD_IMPACT = new GuardImpact();
 
+    private static AnimationController controller;
     private static LocalPlayer combatPlayer;
     private static ClientLevel combatLevel;
 
@@ -101,17 +98,13 @@ public final class CleaveClient {
         if (player == null || player.onGround())
             aerialAttackUsed = false;
 
-        if (player == null || player.hurtTime > 0)
-            jumped = false;
-        else if (player.onGround() && player.tickCount > lastJumpTick + 1)
+        if (player == null || player.hurtTime > 0 || (player.onGround() && player.tickCount > lastJumpTick + 1))
             jumped = false;
 
         getRotationAnchor(player);
         if (controller == null)
             return;
-        controller.tick(player.tickCount, getHorizontalSpeed(player), player.isSprinting(), player.onGround(), isGuarding(player), player.isCrouching());
-
-        updateInertia(player);
+        tickViewmodel(player);
     }
 
     private static void syncController(LocalPlayer player) {
@@ -120,22 +113,19 @@ public final class CleaveClient {
         ViewmodelAnimation.Clips clips = ViewmodelAnimation.INSTANCE.getClips();
         if (!canAnimateViewmodel(player) || clips == null) {
             controller = null;
-            controllerPlayer = null;
             INERTIA.reset();
             return;
         }
+        if (controller != null && controller.clips() == clips)
+            return;
 
-        if (controller == null || controllerPlayer != player || controller.clips() != clips) {
-            controllerPlayer = player;
-            controller = new AnimationController(clips, player.tickCount, GreatswordNotifyHandler::onNotify);
-            if (combatPhase != Phase.IDLE) {
-                int elapsed = Math.max(0, player.tickCount - combatPhaseTick);
-                controller.applyCombatPhase(combatPhase, player.tickCount, elapsed, isGuarding(player), aerialCombo);
-            }
-
-            INERTIA.reset();
-            CAMERA_IMPULSE.reset();
+        controller = new AnimationController(clips, player.tickCount, GreatswordNotifyHandler::onNotify);
+        if (combatPhase != Phase.IDLE) {
+            int elapsed = Math.max(0, player.tickCount - combatPhaseTick);
+            controller.applyCombatPhase(combatPhase, player.tickCount, elapsed, GreatswordTwoHanded.isGuarding(player), aerialCombo);
         }
+        INERTIA.reset();
+        CAMERA_IMPULSE.reset();
     }
 
     private static void syncCombatSession(LocalPlayer player) {
@@ -151,16 +141,13 @@ public final class CleaveClient {
         combatPhaseTick = 0;
         guardBashStartTick = -1;
         aerialAttackUsed = false;
-        aerialLiftDuration = LIFT_BLEND_TICKS;
-        aerialLiftTick = aerialLiftDuration;
+        aerialLiftTick = LIFT_BLEND_TICKS;
         aerialLiftTarget = 0.0;
-        aerialAttackUsed = false;
         jumped = false;
         lastJumpTick = -1;
 
         rotationAnchor = null;
         controller = null;
-        controllerPlayer = null;
         INERTIA.reset();
         CAMERA_IMPULSE.reset();
     }
@@ -198,7 +185,7 @@ public final class CleaveClient {
         if (player == null || !player.isAlive() || player.isSpectator() || player.isSleeping() || !GreatswordTwoHanded.canUse(player))
             return;
 
-        if (isGuarding(player)) {
+        if (GreatswordTwoHanded.isGuarding(player)) {
             PacketDistributor.sendToServer(GuardBashRequestPayload.INSTANCE);
             return;
         }
@@ -218,7 +205,7 @@ public final class CleaveClient {
             return;
 
         Input input = event.getInput();
-        if (isGuarding(player)) {
+        if (GreatswordTwoHanded.isGuarding(player)) {
             float compensation = GUARD_MOVEMENT_MULTIPLIER / VANILLA_USE_MOVEMENT_MULTIPLIER;
 
             input.forwardImpulse *= compensation;
@@ -226,21 +213,17 @@ public final class CleaveClient {
             return;
         }
 
-        if (!player.onGround()) {
-            float multiplier = AerialMotion.getAirControlMultiplier(player);
-            if (multiplier >= 1.0F)
-                return;
+        if (player.onGround())
+            return;
 
-            float length = Mth.sqrt(input.forwardImpulse * input.forwardImpulse + input.leftImpulse * input.leftImpulse);
-            float scale = multiplier / Math.max(1.0F, length);
+        float multiplier = AerialMotion.getAirControlMultiplier(player);
+        if (multiplier >= 1.0F)
+            return;
 
-            input.forwardImpulse *= scale;
-            input.leftImpulse *= scale;
-        }
-    }
-
-    private static boolean isGuarding(LocalPlayer player) {
-        return player != null && player.isUsingItem() && GreatswordTwoHanded.isGreatsword(player.getUseItem());
+        float length = Mth.sqrt(input.forwardImpulse * input.forwardImpulse + input.leftImpulse * input.leftImpulse);
+        float scale = multiplier / Math.max(1.0F, length);
+        input.forwardImpulse *= scale;
+        input.leftImpulse *= scale;
     }
 
     private static AbstractClientPlayer findPlayer(int entityId) {
@@ -277,10 +260,12 @@ public final class CleaveClient {
             startAerialLift(player, fromRising);
         }
 
-        if (controller != null)
-            controller.applyCombatPhase(phase, player.tickCount, payload.elapsedTicks(), isGuarding(player), aerialCombo);
+        if (controller == null)
+            return;
 
-        if (phase == Phase.PLUNGE_RECOVERY && controller != null)
+        controller.applyCombatPhase(phase, player.tickCount, payload.elapsedTicks(), GreatswordTwoHanded.isGuarding(player), aerialCombo);
+
+        if (phase == Phase.PLUNGE_RECOVERY)
             CAMERA_IMPULSE.trigger(220.0F, 0.0F);
     }
 
@@ -289,14 +274,7 @@ public final class CleaveClient {
         if (player == null || player.getId() != payload.entityId() || payload.hitCount() <= 0)
             return;
 
-        Phase attack = switch (payload.attackIndex()) {
-            case 1 -> Phase.ATTACK_01;
-            case 2 -> Phase.ATTACK_02;
-            case HitFeedbackPayload.GUARD_BASH -> Phase.GUARD_BASH;
-            case HitFeedbackPayload.AERIAL -> Phase.AERIAL_ATTACK;
-            case HitFeedbackPayload.RISING -> Phase.RISING_ATTACK;
-            default -> null;
-        };
+        Phase attack = payload.phase();
         if (attack == null)
             return;
 
@@ -307,12 +285,12 @@ public final class CleaveClient {
         int extraHits = Math.min(payload.hitCount() - 1, 3);
         float strength = 1.0F + extraHits * 0.1F;
 
-        switch (payload.attackIndex()) {
-            case 1 -> CAMERA_IMPULSE.trigger(-240.0F * strength, 85.0F * strength);
-            case 2 -> CAMERA_IMPULSE.trigger(-300.0F * strength, -110.0F * strength);
-            case HitFeedbackPayload.RISING -> CAMERA_IMPULSE.trigger(-220.0F * strength, 0.0F);
-            case HitFeedbackPayload.AERIAL -> CAMERA_IMPULSE.trigger(-140.0F * strength, 45.0F * strength);
-            case HitFeedbackPayload.GUARD_BASH -> CAMERA_IMPULSE.trigger(-100.0F * strength, 0.0F);
+        switch (attack) {
+            case ATTACK_01 -> CAMERA_IMPULSE.trigger(-240.0F * strength, 85.0F * strength);
+            case ATTACK_02 -> CAMERA_IMPULSE.trigger(-300.0F * strength, -110.0F * strength);
+            case RISING_ATTACK -> CAMERA_IMPULSE.trigger(-220.0F * strength, 0.0F);
+            case AERIAL_ATTACK -> CAMERA_IMPULSE.trigger(-140.0F * strength, 45.0F * strength);
+            case GUARD_BASH -> CAMERA_IMPULSE.trigger(-100.0F * strength, 0.0F);
         }
     }
 
@@ -323,7 +301,7 @@ public final class CleaveClient {
             return;
 
         ThirdPersonAnimation.onBlock(actor, damage);
-        if (!(actor instanceof LocalPlayer player) || player != Minecraft.getInstance().player || !isGuarding(player))
+        if (!(actor instanceof LocalPlayer player) || player != Minecraft.getInstance().player || !GreatswordTwoHanded.isGuarding(player))
             return;
 
         syncController(player);
@@ -358,7 +336,6 @@ public final class CleaveClient {
             return;
 
         Vec3 velocity = player.getDeltaMovement();
-        aerialLiftDuration = fromRising ? RISING_LIFT_BLEND_TICKS : LIFT_BLEND_TICKS;
         aerialLiftTarget = Math.clamp(velocity.y * 0.5, MIN_LIFT_VELOCITY, MAX_LIFT_VELOCITY);
         aerialLiftTick = 0;
 
@@ -554,7 +531,7 @@ public final class CleaveClient {
     private static boolean hasActiveController(LocalPlayer player) {
         return canRender(player)
                 && controller != null
-                && controllerPlayer == player
+                && combatPlayer == player
                 && controller.clips() == ViewmodelAnimation.INSTANCE.getClips();
     }
 
@@ -587,23 +564,16 @@ public final class CleaveClient {
         return controller.sample(player.tickCount + (double) partialTick);
     }
 
-    private static float getHorizontalSpeed(LocalPlayer player) {
+    private static void tickViewmodel(LocalPlayer player) {
         double dx = player.getX() - player.xo;
         double dz = player.getZ() - player.zo;
-        double distance = Math.sqrt(dx * dx + dz * dz);
-        if (distance > 1.0)
-            return 0.0f;
-
-        return (float) (distance * 20.0);
-    }
-
-    private static void updateInertia(LocalPlayer player) {
-        double dx = player.getX() - player.xo;
-        double dz = player.getZ() - player.zo;
+        double distanceSquared = dx * dx + dz * dz;
+        float speed = 0.0F;
         float lateralSpeed = 0.0F;
         float forwardSpeed = 0.0F;
 
-        if (dx * dx + dz * dz <= 1.0) {
+        if (distanceSquared <= 1.0) {
+            speed = (float) (Math.sqrt(distanceSquared) * 20.0);
             float yaw = player.getYRot() * Mth.DEG_TO_RAD;
             double sin = Mth.sin(yaw);
             double cos = Mth.cos(yaw);
@@ -611,7 +581,11 @@ public final class CleaveClient {
             forwardSpeed = (float) ((dx * -sin + dz * cos) * 20.0);
         }
 
-        INERTIA.tick(lateralSpeed, forwardSpeed, getVerticalSpeed(player), player.onGround(), controller.isLocomotion(), player.isCrouching() && isGuarding(player));
+        boolean guarding = GreatswordTwoHanded.isGuarding(player);
+        boolean grounded = player.onGround();
+        boolean crouching = player.isCrouching();
+        controller.tick(player.tickCount, speed, player.isSprinting(), grounded, guarding, crouching);
+        INERTIA.tick(lateralSpeed, forwardSpeed, getVerticalSpeed(player), grounded, controller.isLocomotion(), crouching && guarding);
     }
 
     private static float getVerticalSpeed(LocalPlayer player) {

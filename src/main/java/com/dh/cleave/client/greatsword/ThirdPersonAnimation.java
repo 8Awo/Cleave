@@ -113,7 +113,7 @@ public final class ThirdPersonAnimation {
 
         Motion next = animation.phase == Phase.GUARD_BASH ? Motion.GUARD_EXIT : locomotion(player);
         animation.phase = Phase.IDLE;
-        animation.transition(guarding(player) ? Motion.GUARD_IDLE : next, player.tickCount, 0, 5);
+        animation.transition(GreatswordTwoHanded.isGuarding(player) ? Motion.GUARD_IDLE : next, player.tickCount, 0, 5);
     }
 
     void startAction(CombatStatePayload payload, int tick) {
@@ -159,7 +159,7 @@ public final class ThirdPersonAnimation {
             return;
 
         boolean finished = tick - started >= clip.duration();
-        if (guarding(player)) {
+        if (GreatswordTwoHanded.isGuarding(player)) {
             if (motion == Motion.GUARD_ENTER && finished)
                 transition(Motion.GUARD_IDLE, tick, 0, 2);
             else if (motion != Motion.GUARD_ENTER && motion != Motion.GUARD_IDLE)
@@ -187,10 +187,6 @@ public final class ThirdPersonAnimation {
         }
 
         transition(next, tick, elapsed, 2);
-    }
-
-    private static boolean guarding(AbstractClientPlayer player) {
-        return player.isUsingItem() && GreatswordTwoHanded.isGreatsword(player.getUseItem());
     }
 
     private static Motion locomotion(AbstractClientPlayer player) {
@@ -298,22 +294,28 @@ public final class ThirdPersonAnimation {
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
-        // Ignore inventory previews and batch the visible players after opaque entity rendering.
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
             worldCamera = event.getCamera().getPosition();
             frame++;
             hasBlades = false;
-        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && worldCamera != null) {
-            if (hasBlades) {
-                MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-                for (ThirdPersonAnimation animation : PLAYERS.values()) {
-                    if (animation.capturedFrame == frame)
-                        animation.renderTrails(event.getPoseStack(), buffers);
-                }
-                buffers.endBatch(CleaveRenderTypes.WEAPON_TRAIL);
-            }
-            worldCamera = null;
+            return;
         }
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || worldCamera == null)
+            return;
+
+        // Only capture world renders between these stages, excluding inventory previews.
+        if (hasBlades)
+            renderVisibleTrails(event.getPoseStack());
+        worldCamera = null;
+    }
+
+    private static void renderVisibleTrails(PoseStack poses) {
+        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        for (ThirdPersonAnimation animation : PLAYERS.values())
+            if (animation.capturedFrame == frame)
+                animation.renderTrails(poses, buffers);
+
+        buffers.endBatch(CleaveRenderTypes.WEAPON_TRAIL);
     }
 
     private void renderTrails(PoseStack poses, MultiBufferSource buffers) {

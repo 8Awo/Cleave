@@ -42,54 +42,34 @@ public final class DroppedWeaponMotion {
         double dt = Math.clamp(now - previousTime, 0.0, 10.0);
         previousTime = now;
 
+        if (isGrounded(entity) && groundDistance <= 0.08) {
+            if (!wasGrounded)
+                landingTime = now;
+            wasGrounded = true;
+            elevation = restingElevation;
+            tumbleOffset = 0.0;
+            return;
+        }
+
+        wasGrounded = false;
+        landingTime = Double.NaN;
         Vec3 velocity = entity.getDeltaMovement();
         double horizontal = Math.hypot(velocity.x, velocity.z);
-
-        boolean grounded = isGrounded(entity) && groundDistance <= 0.08;
         float alpha = (float) -Math.expm1(-0.45 * dt);
-        if (!grounded && horizontal > 0.025) {
+        if (horizontal > 0.025) {
             float targetYaw = (float) Math.toDegrees(Math.atan2(-velocity.z, velocity.x));
             yaw += Mth.wrapDegrees(targetYaw - yaw) * alpha;
         }
 
-        float targetElevation = elevation;
-        if (velocity.lengthSqr() > 0.0001)
-            targetElevation = (float) Math.toDegrees(Math.atan2(velocity.y, horizontal));
-
         float approach = getGroundBlend(groundDistance);
+        float flightAngle = velocity.lengthSqr() > 0.0001 ? (float) Math.toDegrees(Math.atan2(velocity.y, horizontal)) : elevation;
+        float targetElevation = Mth.lerp(approach, flightAngle, restingElevation);
+        // Elevation uses two smoothing passes per yaw update.
+        float intermediate = Mth.lerp(alpha, elevation, targetElevation);
+        elevation = Mth.lerp(alpha, intermediate, targetElevation);
 
-        targetElevation = Mth.lerp(approach, targetElevation, restingElevation);
-        if (grounded)
-            targetElevation = restingElevation;
-
-        elevation = Mth.lerp(alpha, elevation, targetElevation);
-        if (grounded) {
-            if (!wasGrounded)
-                landingTime = now;
-
-            elevation = restingElevation;
-            tumbleOffset = 0.0;
-        } else {
-            landingTime = Double.NaN;
-
-            elevation = Mth.lerp(alpha, elevation, targetElevation);
-
-            double tumbleDamping = TUMBLE_DAMPING + approach * LANDING_DAMPING;
-            tumbleOffset *= Math.exp(-tumbleDamping * dt);
-        }
-
-        wasGrounded = grounded;
-    }
-
-    public float getEmbedProgress(double now) {
-        if (!wasGrounded)
-            return 0.0F;
-
-        if (Double.isNaN(landingTime))
-            return 1.0F;
-
-        double t = Math.clamp(now - landingTime, 0.0, 1.0);
-        return (float) (1.0 - 0.5 * Math.pow(1.0 - t, 3.0));
+        double tumbleDamping = TUMBLE_DAMPING + approach * LANDING_DAMPING;
+        tumbleOffset *= Math.exp(-tumbleDamping * dt);
     }
 
     public float getYaw() {

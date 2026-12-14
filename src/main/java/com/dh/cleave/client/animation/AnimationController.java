@@ -83,8 +83,6 @@ public final class AnimationController {
 
     private boolean moving;
 
-    private int attackIndex;
-
     public AnimationController(ViewmodelAnimation.Clips clips, double nowTick, Consumer<ViewmodelAnimation.Notify> notifyHandler) {
         this.clips = clips;
         this.notifyHandler = notifyHandler;
@@ -108,8 +106,7 @@ public final class AnimationController {
             lastGroundedSpeed = speed;
         }
 
-        State desired = grounded || clips.airborne() == null ? lastGroundedLocomotion : State.AIRBORNE;
-        desiredLocomotion = desired;
+        desiredLocomotion = grounded || clips.airborne() == null ? lastGroundedLocomotion : State.AIRBORNE;
         updateReturnBlend(nowTick);
 
         if (isPlunging(state)) {
@@ -119,32 +116,18 @@ public final class AnimationController {
 
         if (state == State.ATTACK || state == State.RECOVERY || state == State.GUARD_BASH)
             return;
-        if (updateGuard(nowTick, guarding, desired))
+        if (updateGuard(nowTick, guarding))
             return;
         if (!isLocomotion(state) && !active.isFinished(nowTick))
             return;
 
-        if (state != desired) {
-            double blendTicks;
-            if (desired == State.AIRBORNE)
-                blendTicks = 5.0;
-            else if (state == State.AIRBORNE)
-                blendTicks = 6.0;
-            else if (isCrouch(state) != isCrouch(desired))
-                blendTicks = CROUCH_BLEND_TICKS;
-            else if (isGait(state) && isGait(desired))
-                blendTicks = SPRINT_BLEND_TICKS;
-            else
-                blendTicks = LOCOMOTION_BLEND_TICKS;
+        if (state != desiredLocomotion)
+            transitionTo(desiredLocomotion, nowTick, locomotionBlendTicks(desiredLocomotion));
 
-            transitionTo(desired, nowTick, blendTicks);
-        }
-
-        float locomotionSpeed = grounded ? speed : lastGroundedSpeed;
         float targetRate = switch (state) {
-            case WALK -> Math.clamp(locomotionSpeed / WALK_SPEED, 0.35F, 2.0F);
-            case SPRINT -> Math.clamp(locomotionSpeed / SPRINT_SPEED, 0.35F, 2.0F);
-            case CROUCH_WALK -> Math.clamp(locomotionSpeed / CROUCH_WALK_SPEED, 0.35F, 2.0F);
+            case WALK -> Math.clamp(lastGroundedSpeed / WALK_SPEED, 0.35F, 2.0F);
+            case SPRINT -> Math.clamp(lastGroundedSpeed / SPRINT_SPEED, 0.35F, 2.0F);
+            case CROUCH_WALK -> Math.clamp(lastGroundedSpeed / CROUCH_WALK_SPEED, 0.35F, 2.0F);
             default -> 1.0F;
         };
 
@@ -152,33 +135,37 @@ public final class AnimationController {
         active.setPlaybackRate(nowTick, rate);
     }
 
+    private double locomotionBlendTicks(State next) {
+        if (next == State.AIRBORNE)
+            return 5.0;
+        if (state == State.AIRBORNE)
+            return 6.0;
+        if (isCrouch(state) != isCrouch(next))
+            return CROUCH_BLEND_TICKS;
+        return isGait(state) && isGait(next) ? SPRINT_BLEND_TICKS : LOCOMOTION_BLEND_TICKS;
+    }
+
     public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding, boolean aerialCombo) {
         switch (phase) {
-            case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
-            case ATTACK_02 -> startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
+            case ATTACK_01 -> startAction(State.ATTACK, clips.attack(), nowTick, ATTACK_BLEND_TICKS);
+            case ATTACK_02 -> startAction(State.ATTACK, clips.attack2(), nowTick, ATTACK_CHAIN_BLEND_TICKS);
+            case RISING_ATTACK -> startAction(State.ATTACK, clips.risingAttack(), nowTick, 4.0);
             case AERIAL_ATTACK -> {
-                boolean fromRising = state == State.ATTACK && attackIndex == 4;
-
+                boolean fromRising = state == State.ATTACK && active.clip() == clips.risingAttack();
                 ViewmodelAnimation.Clip clip = aerialCombo ? clips.aerialAttackCombo() : clips.aerialAttack();
                 double blendTicks = fromRising ? 4.0 : aerialCombo ? 3.0 : 2.0;
-
-                startAttack(3, clip, nowTick, blendTicks);
+                startAction(State.ATTACK, clip, nowTick, blendTicks);
             }
-            case RECOVERY_01, RECOVERY_02 -> {
-                attackIndex = phase == Phase.RECOVERY_01 ? 1 : 2;
-                startRecovery(nowTick);
-            }
-
+            case RECOVERY_01 -> startAction(State.RECOVERY, clips.recovery1(), nowTick, RECOVERY_ENTER_BLEND_TICKS);
+            case RECOVERY_02 -> startAction(State.RECOVERY, clips.recovery2(), nowTick, RECOVERY_ENTER_BLEND_TICKS);
             case IDLE -> {
                 if (state == State.GUARD_BASH) {
                     State next = guarding ? State.GUARD : State.GUARD_EXIT;
                     transitionTo(next, nowTick, GUARD_BASH_EXIT_BLEND_TICKS);
-                } else if (state == State.ATTACK || state == State.RECOVERY || isPlunging(state)) {
-                    attackIndex = 0;
+                } else if (state == State.ATTACK || state == State.RECOVERY || isPlunging(state))
                     transitionTo(desiredLocomotion, nowTick, RECOVERY_EXIT_BLEND_TICKS);
-                }
+                return;
             }
-
             case GUARD_BASH -> transitionTo(State.GUARD_BASH, nowTick, GUARD_BASH_ENTER_BLEND_TICKS);
             case PLUNGE -> {
                 transitionTo(State.PLUNGE, nowTick, 2.0);
@@ -188,19 +175,17 @@ public final class AnimationController {
                 startPlungeRecovery(nowTick, elapsedTicks);
                 return;
             }
-            case RISING_ATTACK -> startAttack(4, nowTick, 4.0);
         }
 
-        if (phase != Phase.IDLE && elapsedTicks > 0) {
-            active.seekSilently(nowTick, elapsedTicks / 20.0F);
-            blendFrom = null;
-        }
-
-        if (state == State.ATTACK && (phase == Phase.ATTACK_01
-                || phase == Phase.ATTACK_02
-                || phase == Phase.AERIAL_ATTACK
-                || phase == Phase.RISING_ATTACK))
+        if (elapsedTicks > 0)
+            seekAction(nowTick, elapsedTicks);
+        if (state == State.ATTACK)
             weaponTrail.begin(active.clip(), nowTick - elapsedTicks);
+    }
+
+    private void seekAction(double nowTick, int elapsedTicks) {
+        active.seekSilently(nowTick, elapsedTicks / 20.0F);
+        blendFrom = null;
     }
 
     public ViewmodelAnimation.Pose sample(double nowTick) {
@@ -266,20 +251,9 @@ public final class AnimationController {
         state = next;
     }
 
-    private void startAttack(int index, double nowTick, double blendTicks) {
-        startAttack(index, clips.attack(index), nowTick, blendTicks);
-    }
-
-    private void startAttack(int index, ViewmodelAnimation.Clip clip, double nowTick, double blendTicks) {
-        double duration = Math.min(blendTicks, clip.duration() * 5.0);
-        beginTransition(State.ATTACK, clip, nowTick, duration);
-        attackIndex = index;
-    }
-
-    private void startRecovery(double nowTick) {
-        ViewmodelAnimation.Clip clip = clips.recovery(attackIndex);
-        double blendTicks = Math.min(RECOVERY_ENTER_BLEND_TICKS, clip.duration() * 5.0);
-        beginTransition(State.RECOVERY, clip, nowTick, blendTicks);
+    private void startAction(State next, ViewmodelAnimation.Clip clip, double nowTick, double blendTicks) {
+        // Limit blending to the first quarter of the clip.
+        beginTransition(next, clip, nowTick, Math.min(blendTicks, clip.duration() * 5.0));
     }
 
     private void updateReturnBlend(double currentTick) {
@@ -308,7 +282,7 @@ public final class AnimationController {
         returnBlendTicks = remaining;
     }
 
-    private boolean updateGuard(double nowTick, boolean guarding, State desired) {
+    private boolean updateGuard(double nowTick, boolean guarding) {
         if (guarding) {
             if (state == State.GUARD_ENTER) {
                 if (active.isFinished(nowTick))
@@ -326,7 +300,7 @@ public final class AnimationController {
 
         if (state == State.GUARD_EXIT) {
             if (active.isFinished(nowTick))
-                transitionTo(desired, nowTick, GUARD_LOCOMOTION_BLEND_TICKS);
+                transitionTo(desiredLocomotion, nowTick, GUARD_LOCOMOTION_BLEND_TICKS);
 
             return true;
         }
@@ -363,7 +337,7 @@ public final class AnimationController {
             case PLUNGE -> clips.plungeEnter();
             case PLUNGE_IMPACT -> clips.plungeImpact();
             case PLUNGE_RECOVERY -> clips.plungeRecovery();
-            case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip requires an attack index");
+            case ATTACK, RECOVERY -> throw new IllegalArgumentException("Action clip must be selected by combat phase");
         };
     }
 
@@ -390,19 +364,15 @@ public final class AnimationController {
         int impactTicks = (int) Math.ceil(clips.plungeImpact().duration() * 20.0);
         if (elapsedTicks < impactTicks) {
             transitionTo(State.PLUNGE_IMPACT, nowTick, 2.0);
-            if (elapsedTicks > 0) {
-                active.seekSilently(nowTick, elapsedTicks / 20.0F);
-                blendFrom = null;
-            }
+            if (elapsedTicks > 0)
+                seekAction(nowTick, elapsedTicks);
 
             return;
         }
 
         transitionTo(State.PLUNGE_RECOVERY, nowTick, 0.0);
 
-        float recoveryTime = (elapsedTicks - impactTicks) / 20.0F;
-        active.seekSilently(nowTick, recoveryTime);
-        blendFrom = null;
+        seekAction(nowTick, elapsedTicks - impactTicks);
     }
 
     private void updatePlungeAnimation(double nowTick) {

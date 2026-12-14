@@ -4,19 +4,19 @@ import com.dh.cleave.Cleave;
 import com.dh.cleave.feature.greatsword.GreatswordTwoHanded;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 @EventBusSubscriber(modid = Cleave.MOD_ID)
 public final class GreatswordTwoHandedEvents {
+    private static boolean blocksOffhand(PlayerInteractEvent event) {
+        return event.getHand() == InteractionHand.OFF_HAND && GreatswordTwoHanded.isHoldingMainHand(event.getEntity());
+    }
+
     @SubscribeEvent
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
-        Player player = event.getEntity();
-        if (event.getHand() != InteractionHand.OFF_HAND)
-            return;
-        if (!GreatswordTwoHanded.isHoldingMainHand(player))
+        if (!blocksOffhand(event))
             return;
 
         event.setCanceled(true);
@@ -25,10 +25,7 @@ public final class GreatswordTwoHandedEvents {
 
     @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        Player player = event.getEntity();
-        if (event.getHand() != InteractionHand.OFF_HAND)
-            return;
-        if (!GreatswordTwoHanded.isHoldingMainHand(player))
+        if (!blocksOffhand(event))
             return;
 
         event.setCanceled(true);

@@ -13,11 +13,11 @@ public final class GreatswordTwoHanded {
         return player != null && isGreatsword(player.getMainHandItem());
     }
 
-    public static boolean isOffhandEmpty(Player player) {
-        return player != null && player.getOffhandItem().isEmpty();
+    public static boolean isGuarding(Player player) {
+        return player != null && player.isUsingItem() && isGreatsword(player.getUseItem());
     }
 
     public static boolean canUse(Player player) {
-        return isHoldingMainHand(player) && isOffhandEmpty(player);
+        return isHoldingMainHand(player) && player.getOffhandItem().isEmpty();
     }
 }

@@ -14,14 +14,15 @@ import org.slf4j.Logger;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.util.*;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Set;
 
 public final class ViewmodelAnimation extends SimplePreparableReloadListener<ViewmodelAnimation.Clips> {
     private static final Gson GSON = new Gson();
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private static final Set<String> NOTIFY_TYPES = Set.of("sound", "hit", "equip_sound");
-    private static final Set<String> STATE_TYPES = Set.of("trail");
 
     public static final ViewmodelAnimation INSTANCE = new ViewmodelAnimation();
 
@@ -58,25 +59,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
     public record ArmPose(Vector3f position, Quaternionf rotation) {}
     public record Clips(Clip idle, Clip attack, Clip equip, Clip walk, Clip sprint, Clip airborne, Clip attack2, Clip recovery1, Clip recovery2,
                         Clip guard, Clip guardEnter, Clip guardExit, Clip crouchIdle, Clip crouchWalk, Clip guardBash, Clip aerialAttack, Clip aerialAttackCombo,
-                        Clip plungeEnter, Clip plungeImpact, Clip plungeRecovery, Clip risingAttack) {
-        public Clip attack(int index) {
-            return switch (index) {
-                case 1 -> attack;
-                case 2 -> attack2;
-                case 3 -> aerialAttack;
-                case 4 -> risingAttack;
-                default -> throw new IllegalArgumentException("Invalid attack index: " + index);
-            };
-        }
-
-        public Clip recovery(int index) {
-            return switch (index) {
-                case 1 -> recovery1;
-                case 2 -> recovery2;
-                default -> throw new IllegalArgumentException("Invalid recovery index: " + index);
-            };
-        }
-    }
+                        Clip plungeEnter, Clip plungeImpact, Clip plungeRecovery, Clip risingAttack) {}
 
     public record Clip(float duration, Frame[] frames, Notify[] notifies, NotifyState[] states, BladeRig blade) {
         public Clip {
@@ -198,9 +181,9 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
                 throw new IOException("Invalid duration: " + id);
 
             for (Frame frame : clip.frames()) {
-                if (frame == null || frame.position() == null || frame.position().length != 3 || frame.rotation() == null || frame.rotation().length != 4)
+                if (frame == null || !hasTransform(frame.position(), frame.rotation()))
                     throw new IOException("Invalid frame: " + id);
-                if (frame.cameraPosition() == null || frame.cameraPosition().length != 3 || frame.cameraRotation() == null || frame.cameraRotation().length != 4 || !Float.isFinite(frame.cameraFovOffset()))
+                if (!hasTransform(frame.cameraPosition(), frame.cameraRotation()) || !Float.isFinite(frame.cameraFovOffset()))
                     throw new IOException("Invalid camera frame: " + id);
             }
 
@@ -209,6 +192,10 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
 
             return clip;
         }
+    }
+
+    private static boolean hasTransform(float[] position, float[] rotation) {
+        return position != null && position.length == 3 && rotation != null && rotation.length == 4;
     }
 
     private static void validateEvents(Clip clip, ResourceLocation id) throws IOException {
@@ -220,8 +207,9 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
                 throw new IOException("Invalid notify time: " + id);
         }
 
-        for (NotifyState state : clip.states()) {
-            if (state == null || state.type() == null || !STATE_TYPES.contains(state.type()))
+        NotifyState[] states = clip.states();
+        for (NotifyState state : states) {
+            if (state == null || !"trail".equals(state.type()))
                 throw new IOException("Invalid notify state type: " + id);
 
             if (!Float.isFinite(state.start()) || !Float.isFinite(state.end())
@@ -230,15 +218,11 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
         }
 
         Arrays.sort(clip.notifies(), Comparator.comparingDouble(Notify::time));
-        Arrays.sort(clip.states(), Comparator.comparingDouble(NotifyState::start));
+        Arrays.sort(states, Comparator.comparingDouble(NotifyState::start));
 
-        Map<String, Float> previousEnds = new HashMap<>();
-        for (NotifyState state : clip.states()) {
-            if (state.start() < previousEnds.getOrDefault(state.type(), 0.0F))
+        for (int i = 1; i < states.length; i++)
+            if (states[i].start() < states[i - 1].end())
                 throw new IOException("Overlapping notify states: " + id);
-
-            previousEnds.put(state.type(), state.end());
-        }
     }
 
     private static void validateBlade(Clip clip, ResourceLocation id) throws IOException {
@@ -248,10 +232,7 @@ public final class ViewmodelAnimation extends SimplePreparableReloadListener<Vie
         if (!isValidPoint(blade.base()) || !isValidPoint(blade.tip()))
             throw new IOException("Invalid blade sockets: " + id);
 
-        Vector3f base = new Vector3f(blade.base()[0], blade.base()[1], blade.base()[2]);
-        Vector3f tip = new Vector3f(blade.tip()[0], blade.tip()[1], blade.tip()[2]);
-
-        float distance = base.distance(tip);
+        float distance = Clip.toVector(blade.base()).distance(Clip.toVector(blade.tip()));
         if (!Float.isFinite(distance) || distance <= 0.0001F)
             throw new IOException("Invalid blade length: " + id);
     }

@@ -3,17 +3,16 @@ package com.dh.cleave.feature.greatsword.enchantment;
 import com.dh.cleave.feature.greatsword.GreatswordTwoHanded;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantedItemInUse;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentTarget;
+import net.minecraft.world.item.enchantment.Enchantments;
 
 public final class GreatswordEnchantments {
     public static int getWindBurstLevel(Player player) {
@@ -21,12 +20,12 @@ public final class GreatswordEnchantments {
             return 0;
 
         Holder<Enchantment> enchantment = player.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.WIND_BURST);
-        return EnchantmentHelper.getItemEnchantmentLevel(enchantment, player.getMainHandItem());
+        return player.getMainHandItem().getEnchantmentLevel(enchantment);
     }
 
     public static void applyFireAspect(ServerPlayer player, ItemStack weapon, LivingEntity target, DamageSource source) {
         Holder<Enchantment> enchantment = player.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.FIRE_ASPECT);
-        int level = EnchantmentHelper.getItemEnchantmentLevel(enchantment, weapon);
+        int level = weapon.getEnchantmentLevel(enchantment);
         if (level <= 0)
             return;
 

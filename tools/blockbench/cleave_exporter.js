@@ -410,6 +410,38 @@
         return distance(a) <= distance(b) ? a : b;
     }
 
+    function prepareArmTrack(animation, group, duration, frameTime, includeGlobal) {
+        const track = animation.getBoneAnimator(group);
+        requireCondition(track && Array.isArray(track.rotation) && group.mesh.fix_rotation, group.name + ': rotation animator is not available.');
+        if (track.rotation_global && !includeGlobal)
+            return null;
+        requireCondition(!track.muted?.rotation, group.name + ': unmute the rotation track before conversion.');
+        requireCondition(!animation.blend_weight || Number(animation.blend_weight) === 1, animation.name + ': conversion requires a blend weight of 1.');
+        requireCondition(frameTime !== null || !animation.length || duration <= animation.length,
+            animation.name + ': rotation conversion requires all keyframes inside the animation length.');
+        requireCondition(new Set(track.rotation.map(key => key.time)).size === track.rotation.length
+            && track.rotation.every(key => key.data_points.length === 1),
+            animation.name + ' / ' + group.name + ': duplicate or multi-point rotation keys cannot be converted safely.');
+        const fix = group.mesh.fix_rotation.clone();
+        const quaternionInterpolation = Format.per_animator_rotation_interpolation ? track.quaternion_interpolation : Format.quaternion_interpolation;
+        const order = quaternionInterpolation ? Format.euler_order : fix.order;
+        const rest = quaternionInterpolation ? [0, 0, 0] : [fix.x, fix.y, fix.z];
+        const inverseFix = quaternionInterpolation ? new THREE.Quaternion().setFromEuler(fix).invert() : null;
+        const times = frameTime === null ? rotationKeyTimes(animation, group, duration) : new Set([frameTime]);
+        return {group, track, wasGlobal: track.rotation_global, times, order, rest, inverseFix, previous: rest, samples: new Map()};
+    }
+
+    function recordArmRotation(arm, time) {
+        const world = rigidPose(arm.group.mesh, arm.group.name).rotation;
+        // Quaternion tracks compose the rest rotation. Euler tracks add rest angles.
+        const target = arm.inverseFix ? arm.inverseFix.clone().multiply(world) : world;
+        const angles = continuousEuler(target, arm.order, arm.previous);
+        arm.previous = angles;
+        const values = angles.map((angle, i) => (angle - arm.rest[i]) * 180 / Math.PI);
+        requireCondition(finite(values, 3), arm.group.name + ': invalid converted rotation.');
+        arm.samples.set(time, {world, values});
+    }
+
     function planArmRotations(animations, groups, frameTime, includeGlobal) {
         return withPreviewState(animations, cameras => {
             const plans = [];
@@ -421,25 +453,9 @@
                     requireCondition(Number.isFinite(frameTime) && frameTime >= 0 && frameTime <= duration
                         && (!animation.length || frameTime <= animation.length), animation.name + ': current frame is outside the animation length.');
                 for (const group of groups) {
-                    const track = animation.getBoneAnimator(group);
-                    requireCondition(track && Array.isArray(track.rotation) && group.mesh.fix_rotation, group.name + ': rotation animator is not available.');
-                    if (track.rotation_global && !includeGlobal)
-                        continue;
-                    requireCondition(!track.muted?.rotation, group.name + ': unmute the rotation track before conversion.');
-                    requireCondition(!animation.blend_weight || Number(animation.blend_weight) === 1, animation.name + ': conversion requires a blend weight of 1.');
-                    requireCondition(frameTime !== null || !animation.length || duration <= animation.length,
-                        animation.name + ': rotation conversion requires all keyframes inside the animation length.');
-                    requireCondition(new Set(track.rotation.map(key => key.time)).size === track.rotation.length
-                        && track.rotation.every(key => key.data_points.length === 1),
-                    animation.name + ' / ' + group.name + ': duplicate or multi-point rotation keys cannot be converted safely.');
-                    const fix = group.mesh.fix_rotation.clone();
-                    const quaternionInterpolation = Format.per_animator_rotation_interpolation ? track.quaternion_interpolation : Format.quaternion_interpolation;
-                    const order = quaternionInterpolation ? Format.euler_order : fix.order;
-                    const rest = quaternionInterpolation ? [0, 0, 0] : [fix.x, fix.y, fix.z];
-                    const inverseFix = quaternionInterpolation ? new THREE.Quaternion().setFromEuler(fix).invert() : null;
-                    const times = frameTime === null ? rotationKeyTimes(animation, group, duration) : new Set([frameTime]);
-                    arms.push({group, track, wasGlobal: track.rotation_global, times, order, rest, inverseFix,
-                        previous: rest, samples: new Map()});
+                    const arm = prepareArmTrack(animation, group, duration, frameTime, includeGlobal);
+                    if (arm)
+                        arms.push(arm);
                 }
                 if (!arms.length)
                     continue;
@@ -450,18 +466,9 @@
                         arm.track.rotation_global = false;
                     for (const time of times) {
                         sampleAnimation(animation, time, cameras);
-                        for (const arm of arms) {
-                            if (!arm.times.has(time))
-                                continue;
-                            const world = rigidPose(arm.group.mesh, arm.group.name).rotation;
-                            // Quaternion interpolation composes the rest quaternion; Euler interpolation adds rest angles.
-                            const target = arm.inverseFix ? arm.inverseFix.clone().multiply(world) : world;
-                            const angles = continuousEuler(target, arm.order, arm.previous);
-                            arm.previous = angles;
-                            const values = angles.map((angle, i) => (angle - arm.rest[i]) * 180 / Math.PI);
-                            requireCondition(finite(values, 3), arm.group.name + ': invalid converted rotation.');
-                            arm.samples.set(time, {world, values});
-                        }
+                        for (const arm of arms)
+                            if (arm.times.has(time))
+                                recordArmRotation(arm, time);
                     }
                 } finally {
                     for (const arm of arms)
@@ -491,6 +498,42 @@
         });
     }
 
+    function applyArmRotation(animation, arm, frameTime) {
+        const track = animation.getBoneAnimator(arm.group);
+        const existing = new Map(track.rotation.map(key => [key.time, key]));
+        track.rotation_global = true;
+        for (const [time, {values}] of arm.samples) {
+            const [x, y, z] = values.map(String);
+            let key = existing.get(time);
+            if (frameTime !== null && !key)
+                key = nearestRotationKey(track.rotation, time);
+
+            const data = {
+                channel: 'rotation',
+                time: key?.time ?? time,
+                interpolation: frameTime !== null && key ? key.interpolation : 'linear',
+                data_points: [{x, y, z}]
+            };
+            if (key)
+                key.extend(data);
+            else
+                requireCondition(track.addKeyframe(data), arm.group.name + ': could not create a rotation keyframe.');
+        }
+    }
+
+    function nearestRotationKey(keys, time) {
+        let nearest;
+        let distance = 1 / 1200;
+        for (const key of keys) {
+            const delta = Math.abs(key.time - time);
+            if (delta < distance) {
+                nearest = key;
+                distance = delta;
+            }
+        }
+        return nearest;
+    }
+
     function convertArmRotations(animations, frameTime = null, includeGlobal = false) {
         requireCondition(animations.length > 0, 'Select an animation to convert.');
         const groups = ['right_arm', 'left_arm'].map(name => {
@@ -503,27 +546,9 @@
 
         Undo.initEdit({animations: plans.map(plan => plan.animation), selection: true});
         try {
-            for (const {animation, arms} of plans) {
-                for (const arm of arms) {
-                    const track = animation.getBoneAnimator(arm.group);
-                    const existing = new Map(track.rotation.map(key => [key.time, key]));
-                    track.rotation_global = true;
-                    for (const [time, {values}] of arm.samples) {
-                        const [x, y, z] = values.map(String);
-                        let key = existing.get(time);
-                        if (frameTime !== null && !key) {
-                            key = track.rotation.filter(frame => Math.abs(frame.time - time) < 1 / 1200)
-                                .sort((a, b) => Math.abs(a.time - time) - Math.abs(b.time - time))[0];
-                        }
-                        const data = {channel: 'rotation', time: key?.time ?? time,
-                            interpolation: frameTime !== null && key ? key.interpolation : 'linear', data_points: [{x, y, z}]};
-                        if (key)
-                            key.extend(data);
-                        else
-                            requireCondition(track.addKeyframe(data), arm.group.name + ': could not create a rotation keyframe.');
-                    }
-                }
-            }
+            for (const {animation, arms} of plans)
+                for (const arm of arms)
+                    applyArmRotation(animation, arm, frameTime);
             verifyArmRotations(plans);
             Undo.finishEdit(frameTime === null ? 'Convert arm rotations to global space' : 'Convert arm rotations at current frame');
         } catch (error) {

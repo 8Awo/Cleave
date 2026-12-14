@@ -40,8 +40,6 @@ public final class GreatswordCombatController {
     public static final int RISING_CHAIN_TICK = 24;
 
     private static final double RISING_VELOCITY = 0.95;
-    private boolean risingLaunched;
-    private double attackStartY;
 
     private enum State {
         IDLE,
@@ -63,13 +61,14 @@ public final class GreatswordCombatController {
     private boolean swingSoundPlayed;
     private boolean hitExecuted;
     private boolean cancelled;
+    private boolean risingLaunched;
     private boolean attackStartedGrounded;
+    private double attackStartY;
     private boolean aerialCombo;
 
     private int lastProcessedTick = Integer.MIN_VALUE;
 
     private Vec3 plungeHitPosition;
-
     private ItemStack weapon;
 
     public void cancelQueuedJumpAerial() {
@@ -87,20 +86,11 @@ public final class GreatswordCombatController {
         int elapsed = player.tickCount - startTick;
         switch (state) {
             case IDLE -> startReadyAttack(player, aerialRequested);
-
             case ATTACK -> {
-                if (canChainSecond(player) && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
-                    attackQueued = true;
-                else if (attack == GreatswordAttack.SECOND && aerialRequested && !player.onGround() && elapsed >= AERIAL_BUFFER_TICK && GreatswordEnchantments.hasAerialAttack(player))
-                    attackQueued = true;
-                else if (attack == GreatswordAttack.AERIAL && !player.onGround() && elapsed >= PLUNGE_BUFFER_TICK && GreatswordEnchantments.hasPlungeAttack(player))
-                    attackQueued = true;
-                else if (attack == GreatswordAttack.RISING && risingLaunched && !player.onGround() && elapsed >= RISING_BUFFER_TICK)
+                if (canQueueAttack(player, aerialRequested, elapsed))
                     attackQueued = true;
             }
-
             case PLUNGE_WINDUP, PLUNGE, PLUNGE_RECOVERY -> { }
-
             case RECOVERY -> {
                 if (canChainAerial(player, aerialRequested)) {
                     if (AerialMotion.start(player))
@@ -113,6 +103,15 @@ public final class GreatswordCombatController {
         }
     }
 
+    private boolean canQueueAttack(ServerPlayer player, boolean aerialRequested, int elapsed) {
+        return switch (attack) {
+            case FIRST -> canChainSecond(player) && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS;
+            case SECOND -> aerialRequested && !player.onGround() && elapsed >= AERIAL_BUFFER_TICK && GreatswordEnchantments.hasAerialAttack(player);
+            case AERIAL -> !player.onGround() && elapsed >= PLUNGE_BUFFER_TICK && GreatswordEnchantments.hasPlungeAttack(player);
+            case RISING -> risingLaunched && !player.onGround() && elapsed >= RISING_BUFFER_TICK;
+        };
+    }
+
     private void consumeAttackDurability(ServerPlayer player) {
         if (weapon == null || weapon.isEmpty() || player.getMainHandItem() != weapon)
             return;
@@ -121,9 +120,7 @@ public final class GreatswordCombatController {
     }
 
     public void tick(ServerPlayer player) {
-        if (state == State.IDLE)
-            return;
-        if (lastProcessedTick == player.tickCount)
+        if (state == State.IDLE || lastProcessedTick == player.tickCount)
             return;
 
         lastProcessedTick = player.tickCount;
@@ -136,6 +133,7 @@ public final class GreatswordCombatController {
         if (!cancelled && (!GreatswordCombat.canAttack(player) || player.getMainHandItem() != weapon)) {
             cancelled = true;
             attackQueued = false;
+            risingMotion = null;
 
             sendPhase(player);
         }
@@ -143,19 +141,14 @@ public final class GreatswordCombatController {
         int elapsed = player.tickCount - startTick;
         updateRotationAnchor(player, elapsed);
 
-        if (state == State.ATTACK) {
+        if (state == State.ATTACK)
             tickAttack(player, elapsed);
-            return;
-        }
-
-        if (state == State.RECOVERY && elapsed >= attack.recoveryTicks)
+        else if (state == State.RECOVERY && elapsed >= attack.recoveryTicks)
             finishRecovery(player);
     }
 
     private void tickAttack(ServerPlayer player, int elapsed) {
-        if (cancelled) {
-            risingMotion = null;
-        } else if (risingMotion != null) {
+        if (risingMotion != null) {
             if (attack == GreatswordAttack.RISING && risingLaunched)
                 risingMotion.tickSpacing(player);
             else if (attack == GreatswordAttack.AERIAL)
@@ -167,73 +160,82 @@ public final class GreatswordCombatController {
             GreatswordSounds.SWING.play(player);
         }
 
-        if (!hitExecuted && elapsed >= attack.hitTick) {
+        if (!cancelled && !hitExecuted && elapsed >= attack.hitTick) {
+            if (attack == GreatswordAttack.RISING && !canLaunchRising(player)) {
+                finishRecovery(player);
+                return;
+            }
             hitExecuted = true;
-            if (!cancelled) {
-                if (attack == GreatswordAttack.RISING && !canLaunchRising(player)) {
-                    finishRecovery(player);
-                    return;
-                }
-
-                GreatswordAim aim = getAttackAim(player);
-                if (attack == GreatswordAttack.RISING)
-                    aim = new GreatswordAim(aim.yaw(), 0.0F);
-
-                int hitCount;
-                if (attack == GreatswordAttack.RISING) {
-                    risingMotion = new RisingMotion();
-                    hitCount = GreatswordHitbox.attack(player, attack, aim, target -> risingMotion.addTarget(player, target));
-                } else
-                    hitCount = GreatswordHitbox.attack(player, attack, aim);
-
-                if (hitCount > 0) {
-                    if (attack == GreatswordAttack.RISING)
-                        launchRising(player);
-
-                    onSuccessfulHit(player, hitCount);
-                    consumeAttackDurability(player);
-                }
-            }
+            executeHit(player);
         }
 
-        if (!cancelled && attack == GreatswordAttack.RISING && attackQueued && elapsed >= RISING_CHAIN_TICK) {
-            attackQueued = false;
-            if (risingLaunched && !player.onGround() && AerialMotion.start(player)) {
-                if (risingMotion != null)
-                    risingMotion.beginAerial(player);
-
-                startAttack(player, GreatswordAttack.AERIAL);
-                return;
-            }
-        }
-
-        if (!cancelled && attack == GreatswordAttack.SECOND && attackQueued) {
-            if (player.onGround() || !GreatswordCombat.canRequestJumpAerial(player)) {
-                attackQueued = false;
-            } else if (elapsed >= AERIAL_CHAIN_START_TICK) {
-                attackQueued = false;
-                if (AerialMotion.start(player)) {
-                    startAttack(player, GreatswordAttack.AERIAL);
-                    return;
-                }
-            }
-        }
-
-        if (!cancelled && attack == GreatswordAttack.AERIAL && attackQueued && elapsed >= PLUNGE_CHAIN_TICK) {
-            attackQueued = false;
-            if (tryStartPlunge(player))
-                return;
-        }
+        if (attackQueued && tryChainAttack(player, elapsed))
+            return;
 
         if (elapsed < attack.durationTicks)
             return;
 
         if (attack == GreatswordAttack.AERIAL || attack == GreatswordAttack.RISING)
             finishRecovery(player);
-        else if (attackQueued && canChainSecond(player))
-            startAttack(player, GreatswordAttack.SECOND);
         else
             startRecovery(player);
+    }
+
+    private void executeHit(ServerPlayer player) {
+        GreatswordAim aim = getAttackAim(player);
+        int hitCount;
+        if (attack == GreatswordAttack.RISING) {
+            risingMotion = new RisingMotion();
+            aim = new GreatswordAim(aim.yaw(), 0.0F);
+            hitCount = GreatswordHitbox.attack(player, attack, aim, target -> risingMotion.addTarget(player, target));
+        } else
+            hitCount = GreatswordHitbox.attack(player, attack, aim);
+
+        if (hitCount <= 0)
+            return;
+
+        if (attack == GreatswordAttack.RISING)
+            launchRising(player);
+
+        onSuccessfulHit(player, hitCount);
+        consumeAttackDurability(player);
+    }
+
+    private boolean tryChainAttack(ServerPlayer player, int elapsed) {
+        // Landing or knockback invalidates a queued jump before its transition tick.
+        if (attack == GreatswordAttack.SECOND && (player.onGround() || !GreatswordCombat.canRequestJumpAerial(player))) {
+            attackQueued = false;
+            return false;
+        }
+
+        int chainTick = switch (attack) {
+            case FIRST -> attack.durationTicks;
+            case SECOND -> AERIAL_CHAIN_START_TICK;
+            case RISING -> RISING_CHAIN_TICK;
+            case AERIAL -> PLUNGE_CHAIN_TICK;
+        };
+        if (elapsed < chainTick)
+            return false;
+
+        attackQueued = false;
+        if (attack == GreatswordAttack.FIRST) {
+            if (!canChainSecond(player))
+                return false;
+
+            startAttack(player, GreatswordAttack.SECOND);
+            return true;
+        }
+        if (attack == GreatswordAttack.AERIAL)
+            return tryStartPlunge(player);
+        if (attack == GreatswordAttack.RISING && (!risingLaunched || player.onGround()))
+            return false;
+        if (!AerialMotion.start(player))
+            return false;
+        if (risingMotion != null)
+            risingMotion.beginAerial(player);
+
+        startAttack(player, GreatswordAttack.AERIAL);
+        return true;
     }
 
     private void startReadyAttack(ServerPlayer player, boolean aerialRequested) {
@@ -282,14 +284,17 @@ public final class GreatswordCombatController {
         this.attackStartY = player.getY();
 
         state = State.ATTACK;
+        resetAttackFlags();
+        sendPhase(player);
+    }
+
+    private void resetAttackFlags() {
         attackQueued = false;
         hitExecuted = false;
         cancelled = false;
         swingSoundPlayed = false;
         risingLaunched = false;
         rotationAnchor = null;
-
-        sendPhase(player);
     }
 
     private boolean canLaunchRising(ServerPlayer player) {
@@ -354,16 +359,9 @@ public final class GreatswordCombatController {
         state = State.IDLE;
         attack = null;
         weapon = null;
-        rotationAnchor = null;
         plungeHitPosition = null;
         risingMotion = null;
-
-        attackQueued = false;
-        hitExecuted = false;
-        cancelled = false;
-        swingSoundPlayed = false;
-        risingLaunched = false;
-
+        resetAttackFlags();
         sendPhase(player);
     }
 
@@ -373,7 +371,6 @@ public final class GreatswordCombatController {
 
         state = State.PLUNGE_WINDUP;
         startTick = player.tickCount;
-        attackQueued = false;
         rotationAnchor = null;
         plungeHitPosition = null;
 
@@ -534,8 +531,8 @@ public final class GreatswordCombatController {
 
     private void onSuccessfulHit(ServerPlayer player, int hitCount) {
         int attackIndex = switch (attack) {
-            case FIRST -> 1;
-            case SECOND -> 2;
+            case FIRST -> HitFeedbackPayload.FIRST;
+            case SECOND -> HitFeedbackPayload.SECOND;
             case AERIAL -> HitFeedbackPayload.AERIAL;
             case RISING -> HitFeedbackPayload.RISING;
         };

@@ -20,8 +20,9 @@ import java.util.Map;
 
 public final class GreatswordGuardBash {
     private static final double RANGE = 2.5;
-    private static final double HALF_ANGLE = 45.0;
-    private static final double MIN_DOT = Math.cos(Math.toRadians(HALF_ANGLE));
+    private static final double HALF_ANGLE = Math.toRadians(45.0);
+    private static final double COS_HALF_ANGLE = Math.cos(HALF_ANGLE);
+    private static final double SIN_HALF_ANGLE = Math.sin(HALF_ANGLE);
 
     private static final double KNOCKBACK = 0.8;
     private static final double MIN_KNOCKBACK = 0.35;
@@ -159,14 +160,11 @@ public final class GreatswordGuardBash {
             return false;
         if (distanceSqr < 0.000001)
             return true;
-        if (forward.dot(offset.normalize()) >= MIN_DOT)
+        if (forward.dot(offset.normalize()) >= COS_HALF_ANGLE)
             return true;
 
-        double sin = Math.sin(Math.toRadians(HALF_ANGLE));
-        double cos = MIN_DOT;
-
-        Vec3 left = new Vec3(forward.x * cos - forward.z * sin, 0.0, forward.x * sin + forward.z * cos);
-        Vec3 right = new Vec3(forward.x * cos + forward.z * sin, 0.0, -forward.x * sin + forward.z * cos);
+        Vec3 left = new Vec3(forward.x * COS_HALF_ANGLE - forward.z * SIN_HALF_ANGLE, 0.0, forward.x * SIN_HALF_ANGLE + forward.z * COS_HALF_ANGLE);
+        Vec3 right = new Vec3(forward.x * COS_HALF_ANGLE + forward.z * SIN_HALF_ANGLE, 0.0, -forward.x * SIN_HALF_ANGLE + forward.z * COS_HALF_ANGLE);
         Vec3 start = new Vec3(origin.x, bounds.getCenter().y, origin.z);
         return bounds.clip(start, start.add(left.scale(RANGE))).isPresent() || bounds.clip(start, start.add(right.scale(RANGE))).isPresent();
     }
