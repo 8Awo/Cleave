@@ -5,9 +5,12 @@ import com.dh.heavymetal.client.animation.*;
 import com.dh.heavymetal.client.greatsword.GreatswordCameraAnimator;
 import com.dh.heavymetal.client.greatsword.GreatswordHandRenderer;
 import com.dh.heavymetal.client.greatsword.GreatswordNotifyHandler;
+import com.dh.heavymetal.client.greatsword.ThirdPersonAnimation;
+import com.dh.heavymetal.client.greatsword.ThirdPersonClips;
 import com.dh.heavymetal.feature.greatsword.*;
 import com.dh.heavymetal.feature.greatsword.aerial.AerialMotion;
 import com.dh.heavymetal.network.AttackRequestPayload;
+import com.dh.heavymetal.network.CombatStatePayload;
 import com.dh.heavymetal.network.CombatStatePayload.Phase;
 import com.dh.heavymetal.network.GuardBashRequestPayload;
 import com.dh.heavymetal.network.GuardImpactPayload;
@@ -16,6 +19,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
@@ -56,6 +60,7 @@ public final class HeavyMetalClient {
     private static ClientLevel combatLevel;
 
     private static Phase combatPhase = Phase.IDLE;
+    private static boolean aerialCombo;
     private static int combatPhaseTick;
     private static int guardBashStartTick = -1;
 
@@ -70,6 +75,7 @@ public final class HeavyMetalClient {
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener(ViewmodelAnimation.INSTANCE);
+        event.registerReloadListener(ThirdPersonClips.INSTANCE);
     }
 
     @SubscribeEvent
@@ -104,7 +110,8 @@ public final class HeavyMetalClient {
         syncCombatSession(player);
 
         ViewmodelAnimation.Clips clips = ViewmodelAnimation.INSTANCE.getClips();
-        if (!canRender(player) || clips == null) {
+        // Keep the timeline running across F5 changes so equip and combat cues don't restart.
+        if (!canAnimateViewmodel(player) || clips == null) {
             controller = null;
             controllerPlayer = null;
             INERTIA.reset();
@@ -116,7 +123,7 @@ public final class HeavyMetalClient {
             controller = new AnimationController(clips, player.tickCount, GreatswordNotifyHandler::onNotify);
             if (combatPhase != Phase.IDLE) {
                 int elapsed = Math.max(0, player.tickCount - combatPhaseTick);
-                controller.applyCombatPhase(combatPhase, player.tickCount, elapsed, isGuarding(player));
+                controller.applyCombatPhase(combatPhase, player.tickCount, elapsed, isGuarding(player), aerialCombo);
             }
 
             INERTIA.reset();
@@ -133,6 +140,7 @@ public final class HeavyMetalClient {
         combatLevel = level;
 
         combatPhase = Phase.IDLE;
+        aerialCombo = false;
         combatPhaseTick = 0;
         guardBashStartTick = -1;
         aerialAttackUsed = false;
@@ -227,9 +235,19 @@ public final class HeavyMetalClient {
         return player != null && player.isUsingItem() && GreatswordTwoHanded.isGreatsword(player.getUseItem());
     }
 
-    public static void onCombatPhase(Phase phase) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null)
+    private static AbstractClientPlayer findPlayer(int entityId) {
+        ClientLevel level = Minecraft.getInstance().level;
+        return level != null && level.getEntity(entityId) instanceof AbstractClientPlayer player ? player : null;
+    }
+
+    public static void onCombatPhase(CombatStatePayload payload) {
+        AbstractClientPlayer actor = findPlayer(payload.entityId());
+        if (actor == null)
+            return;
+
+        Phase phase = payload.phase();
+        ThirdPersonAnimation.onPhase(actor, payload);
+        if (!(actor instanceof LocalPlayer player) || player != Minecraft.getInstance().player)
             return;
 
         syncController(player);
@@ -241,7 +259,8 @@ public final class HeavyMetalClient {
         boolean fromRising = combatPhase == Phase.RISING_ATTACK;
         rotationAnchor = null;
         combatPhase = phase;
-        combatPhaseTick = player.tickCount;
+        aerialCombo = payload.aerialCombo();
+        combatPhaseTick = player.tickCount - payload.elapsedTicks();
 
         if (phase == Phase.GUARD_BASH)
             guardBashStartTick = player.tickCount;
@@ -251,35 +270,27 @@ public final class HeavyMetalClient {
         }
 
         if (controller != null)
-            controller.applyCombatPhase(phase, player.tickCount, 0, isGuarding(player));
+            controller.applyCombatPhase(phase, player.tickCount, payload.elapsedTicks(), isGuarding(player), aerialCombo);
 
         if (phase == Phase.PLUNGE_RECOVERY && controller != null)
             CAMERA_IMPULSE.trigger(220.0F, 0.0F);
     }
 
     public static void onHitFeedback(HitFeedbackPayload payload) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || payload.hitCount() <= 0)
+        AbstractClientPlayer actor = findPlayer(payload.entityId());
+        if (actor == null || payload.hitCount() <= 0)
             return;
 
-        syncController(player);
-        if (controller == null)
-            return;
-
-        boolean matchingAttack = switch (payload.attackIndex()) {
-            case 1 -> combatPhase == Phase.ATTACK_01;
-            case 2 -> combatPhase == Phase.ATTACK_02;
-            case HitFeedbackPayload.GUARD_BASH -> combatPhase == Phase.GUARD_BASH;
-            case HitFeedbackPayload.AERIAL -> combatPhase == Phase.AERIAL_ATTACK;
-            case HitFeedbackPayload.RISING -> combatPhase == Phase.RISING_ATTACK;
-            default -> false;
+        Phase attack = switch (payload.attackIndex()) {
+            case 1 -> Phase.ATTACK_01;
+            case 2 -> Phase.ATTACK_02;
+            case HitFeedbackPayload.GUARD_BASH -> Phase.GUARD_BASH;
+            case HitFeedbackPayload.AERIAL -> Phase.AERIAL_ATTACK;
+            case HitFeedbackPayload.RISING -> Phase.RISING_ATTACK;
+            default -> null;
         };
-
-        if (!matchingAttack)
+        if (attack == null)
             return;
-
-        int extraHits = Math.min(payload.hitCount() - 1, 3);
-        float strength = 1.0F + extraHits * 0.1F;
 
         double hitStopTicks = switch (payload.attackIndex()) {
             case 1 -> 2.0;
@@ -289,8 +300,17 @@ public final class HeavyMetalClient {
             default -> 0.0;
         };
 
-        if (hitStopTicks > 0.0)
-            controller.triggerHitStop(player.tickCount, hitStopTicks);
+        ThirdPersonAnimation.onHit(actor, attack, hitStopTicks);
+        if (!(actor instanceof LocalPlayer player) || player != Minecraft.getInstance().player)
+            return;
+
+        syncController(player);
+        if (controller == null || combatPhase != attack)
+            return;
+
+        controller.triggerHitStop(player.tickCount, hitStopTicks);
+        int extraHits = Math.min(payload.hitCount() - 1, 3);
+        float strength = 1.0F + extraHits * 0.1F;
 
         switch (payload.attackIndex()) {
             case 1 -> CAMERA_IMPULSE.trigger(-240.0F * strength, 85.0F * strength);
@@ -302,16 +322,17 @@ public final class HeavyMetalClient {
     }
 
     public static void onGuardImpact(GuardImpactPayload payload) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (!isGuarding(player))
+        AbstractClientPlayer actor = findPlayer(payload.entityId());
+        float damage = payload.blockedDamage();
+        if (actor == null || !Float.isFinite(damage) || damage <= 0.0F)
+            return;
+
+        ThirdPersonAnimation.onBlock(actor, damage);
+        if (!(actor instanceof LocalPlayer player) || player != Minecraft.getInstance().player || !isGuarding(player))
             return;
 
         syncController(player);
         if (controller == null || combatPhase != Phase.IDLE)
-            return;
-
-        float damage = payload.blockedDamage();
-        if (!Float.isFinite(damage) || damage <= 0.0F)
             return;
 
         GUARD_IMPACT.trigger(damage);
@@ -543,11 +564,14 @@ public final class HeavyMetalClient {
     }
 
     private static boolean canRender(LocalPlayer player) {
+        return Minecraft.getInstance().options.getCameraType().isFirstPerson() && canAnimateViewmodel(player);
+    }
+
+    private static boolean canAnimateViewmodel(LocalPlayer player) {
         return player != null
                 && player.isAlive()
                 && !player.isSpectator()
                 && !player.isSleeping()
-                && Minecraft.getInstance().options.getCameraType().isFirstPerson()
                 && player.getMainArm() == HumanoidArm.RIGHT
                 && GreatswordTwoHanded.canUse(player);
     }

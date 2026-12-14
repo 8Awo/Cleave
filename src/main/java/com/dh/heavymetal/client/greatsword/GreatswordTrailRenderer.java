@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class GreatswordTrailRenderer {
-    private static final float CENTER_RATIO = 0.85F;
+    static final float CENTER_RATIO = 0.85F;
     private static final float MIN_HALF_WIDTH = 0.055F;
     private static final float MAX_HALF_WIDTH = 0.18F;
 
@@ -29,6 +29,11 @@ public final class GreatswordTrailRenderer {
     private record TrailPoint(BladeRig.Segment segment, float u, float life) {}
     private record CenterPoint(Vector3f position, float time, float u, float life) {}
 
+    @FunctionalInterface
+    interface CenterSampler {
+        Vector3f sample(float time);
+    }
+
     public static void render(PoseStack poseStack, MultiBufferSource buffers, WeaponTrail trail, ViewmodelAnimation.Pose pose, double nowTick) {
         Quaternionf inverseCamera = new Quaternionf(pose.cameraRotation()).invert();
 
@@ -40,22 +45,29 @@ public final class GreatswordTrailRenderer {
         if (track == null || track.clip().blade() == null)
             return;
 
+        renderTrack(poseStack, buffers, track, nowTick, 0, track.cutoffTime(), time -> {
+            BladeRig.Segment reference = track.clip().sampleReferenceBlade(time);
+            return new Vector3f(reference.base()).lerp(reference.tip(), CENTER_RATIO).sub(cameraPosition).rotate(inverseCamera);
+        });
+    }
+
+    static void renderTrack(PoseStack poseStack, MultiBufferSource buffers, WeaponTrail.Track track, double nowTick, float first, float last, CenterSampler sampler) {
         float time = track.getTime(nowTick);
         for (ViewmodelAnimation.NotifyState state : track.clip().states()) {
             if (!state.type().equals("trail"))
                 continue;
 
-            float from = Math.max(state.start(), time - WeaponTrail.LIFETIME);
-            float to = Math.min(Math.min(state.end(), time), track.cutoffTime());
+            float from = Math.max(first, Math.max(state.start(), time - WeaponTrail.LIFETIME));
+            float to = Math.min(Math.min(state.end(), time), Math.min(last, track.cutoffTime()));
             if (from >= to)
                 continue;
 
-            renderWindow(poseStack, buffers, track.clip(), cameraPosition, inverseCamera, from, to, time);
+            renderWindow(poseStack, buffers, track.clip().duration(), sampler, from, to, time);
         }
     }
 
-    private static void renderWindow(PoseStack poseStack, MultiBufferSource buffers, ViewmodelAnimation.Clip clip, Vector3f cameraPosition, Quaternionf inverseCamera, float from, float to, float nowTime) {
-        List<CenterPoint> points = collectPoints(clip, cameraPosition, inverseCamera, from, to, nowTime);
+    private static void renderWindow(PoseStack poseStack, MultiBufferSource buffers, float duration, CenterSampler sampler, float from, float to, float nowTime) {
+        List<CenterPoint> points = collectPoints(duration, sampler, from, to, nowTime);
         VertexConsumer consumer = buffers.getBuffer(HeavyMetalRenderTypes.WEAPON_TRAIL);
         PoseStack.Pose matrix = poseStack.last();
 
@@ -81,9 +93,9 @@ public final class GreatswordTrailRenderer {
         }
     }
 
-    private static List<CenterPoint> collectPoints(ViewmodelAnimation.Clip clip, Vector3f cameraPosition, Quaternionf inverseCamera, float from, float to, float nowTime) {
+    private static List<CenterPoint> collectPoints(float duration, CenterSampler sampler, float from, float to, float nowTime) {
         List<CenterPoint> points = new ArrayList<>();
-        points.add(sampleCenter(clip, cameraPosition, inverseCamera, from, nowTime));
+        points.add(sampleCenter(duration, sampler, from, nowTime));
 
         int first = Mth.floor(from * WeaponTrail.SAMPLE_RATE) + 1;
         for (int i = first; ; i++) {
@@ -91,33 +103,22 @@ public final class GreatswordTrailRenderer {
             if (time >= to - EPSILON)
                 break;
             if (time > from + EPSILON)
-                points.add(sampleCenter(clip, cameraPosition, inverseCamera, time, nowTime));
+                points.add(sampleCenter(duration, sampler, time, nowTime));
         }
 
         if (points.size() == 1) {
             float middle = (from + to) * 0.5F;
-            points.add(sampleCenter(clip, cameraPosition, inverseCamera, middle, nowTime));
+            points.add(sampleCenter(duration, sampler, middle, nowTime));
         }
 
-        points.add(sampleCenter(clip, cameraPosition, inverseCamera, to, nowTime));
+        points.add(sampleCenter(duration, sampler, to, nowTime));
         return points;
     }
 
-    private static CenterPoint sampleCenter(ViewmodelAnimation.Clip clip, Vector3f cameraPosition, Quaternionf inverseCamera, float time, float nowTime) {
-        BladeRig.Segment reference = clip.sampleReferenceBlade(time);
-
-        Vector3f center = new Vector3f(reference.base()).lerp(reference.tip(), CENTER_RATIO);
-        center = toCameraSpace(center, cameraPosition, inverseCamera);
-
-        float age = Math.max(0.0f, nowTime - time);
-        float life = 1.0f - Mth.clamp(age / WeaponTrail.LIFETIME, 0.0f, 1.0f);
-        float u = time / clip.duration();
-
-        return new CenterPoint(center, time, u, life);
-    }
-
-    private static Vector3f toCameraSpace(Vector3f point, Vector3f cameraPosition, Quaternionf inverseCamera) {
-        return new Vector3f(point).sub(cameraPosition).rotate(inverseCamera);
+    private static CenterPoint sampleCenter(float duration, CenterSampler sampler, float time, float nowTime) {
+        float age = Math.max(0.0F, nowTime - time);
+        float life = 1.0F - Mth.clamp(age / WeaponTrail.LIFETIME, 0.0F, 1.0F);
+        return new CenterPoint(sampler.sample(time), time, time / duration, life);
     }
 
     private static Vector3f calculateSide(Vector3f previous, Vector3f center, Vector3f next, Vector3f previousSide) {

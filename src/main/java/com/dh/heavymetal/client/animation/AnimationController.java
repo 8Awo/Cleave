@@ -166,16 +166,15 @@ public final class AnimationController {
         return hitStop.sample(nowTick);
     }
 
-    public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding) {
+    public void applyCombatPhase(Phase phase, double nowTick, int elapsedTicks, boolean guarding, boolean aerialCombo) {
         switch (phase) {
             case ATTACK_01 -> startAttack(1, nowTick, ATTACK_BLEND_TICKS);
             case ATTACK_02 -> startAttack(2, nowTick, ATTACK_CHAIN_BLEND_TICKS);
             case AERIAL_ATTACK -> {
-                boolean chained = (state == State.ATTACK || state == State.RECOVERY) && attackIndex == 2;
                 boolean fromRising = state == State.ATTACK && attackIndex == 4;
 
-                ViewmodelAnimation.Clip clip = chained ? clips.aerialAttackCombo() : clips.aerialAttack();
-                double blendTicks = fromRising ? 4.0 : chained ? 3.0 : 2.0;
+                ViewmodelAnimation.Clip clip = aerialCombo ? clips.aerialAttackCombo() : clips.aerialAttack();
+                double blendTicks = fromRising ? 4.0 : aerialCombo ? 3.0 : 2.0;
 
                 startAttack(3, clip, nowTick, blendTicks);
             }

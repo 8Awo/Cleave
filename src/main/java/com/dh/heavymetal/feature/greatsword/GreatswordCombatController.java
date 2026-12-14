@@ -64,6 +64,7 @@ public final class GreatswordCombatController {
     private boolean hitExecuted;
     private boolean cancelled;
     private boolean attackStartedGrounded;
+    private boolean aerialCombo;
 
     private int lastProcessedTick = Integer.MIN_VALUE;
 
@@ -273,6 +274,7 @@ public final class GreatswordCombatController {
         if (this.attack != GreatswordAttack.RISING || attack != GreatswordAttack.AERIAL)
             risingMotion = null;
 
+        aerialCombo = attack == GreatswordAttack.AERIAL && this.attack == GreatswordAttack.SECOND;
         this.attack = attack;
         this.startTick = player.tickCount;
         this.weapon = player.getMainHandItem();
@@ -565,7 +567,7 @@ public final class GreatswordCombatController {
 
         // Descent resets the server timer, but the animation includes the windup.
         int elapsed = player.tickCount - startTick + (state == State.PLUNGE ? PLUNGE_WINDUP_TICKS : 0);
-        return new CombatStatePayload(player.getId(), phase, elapsed);
+        return new CombatStatePayload(player.getId(), phase, elapsed, phase == Phase.AERIAL_ATTACK && aerialCombo);
     }
 
     public boolean isIdle() {

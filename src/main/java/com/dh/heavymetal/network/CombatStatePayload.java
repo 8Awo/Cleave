@@ -7,7 +7,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-public record CombatStatePayload(int entityId, Phase phase, int elapsedTicks) implements CustomPacketPayload {
+public record CombatStatePayload(int entityId, Phase phase, int elapsedTicks, boolean aerialCombo) implements CustomPacketPayload {
+    public CombatStatePayload(int entityId, Phase phase, int elapsedTicks) {
+        this(entityId, phase, elapsedTicks, false);
+    }
+
     public enum Phase {
         IDLE(0),
         ATTACK_01(1),
@@ -50,8 +54,15 @@ public record CombatStatePayload(int entityId, Phase phase, int elapsedTicks) im
                 VarInt.write(buffer, payload.entityId());
                 buffer.writeByte(payload.phase().id);
                 VarInt.write(buffer, payload.elapsedTicks());
+                if (payload.phase() == Phase.AERIAL_ATTACK)
+                    buffer.writeBoolean(payload.aerialCombo());
             },
-            buffer -> new CombatStatePayload(VarInt.read(buffer), Phase.fromId(buffer.readUnsignedByte()), VarInt.read(buffer))
+            buffer -> {
+                int entityId = VarInt.read(buffer);
+                Phase phase = Phase.fromId(buffer.readUnsignedByte());
+                int elapsed = VarInt.read(buffer);
+                return new CombatStatePayload(entityId, phase, elapsed, phase == Phase.AERIAL_ATTACK && buffer.readBoolean());
+            }
     );
 
     @Override
