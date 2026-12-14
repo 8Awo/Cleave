@@ -30,6 +30,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.*;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid = HeavyMetal.MOD_ID, value = Dist.CLIENT)
@@ -64,10 +65,18 @@ public final class HeavyMetalClient {
     private static float plungeStartPitch;
     private static int aerialLiftTick = LIFT_BLEND_TICKS;
     private static double aerialLiftTarget;
+    private static boolean jumped;
 
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener(ViewmodelAnimation.INSTANCE);
+    }
+
+    @SubscribeEvent
+    public static void onJump(LivingEvent.LivingJumpEvent event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (event.getEntity() instanceof LocalPlayer player && player == minecraft.player)
+            jumped = minecraft.options.keyJump.isDown() && player.hurtTime == 0;
     }
 
     @SubscribeEvent
@@ -77,8 +86,11 @@ public final class HeavyMetalClient {
         syncController(player);
         tickPlungeRotation(player);
 
-        if (player != null && player.onGround())
+        if (player == null || player.onGround())
             aerialAttackUsed = false;
+
+        if (player == null || player.onGround() || player.hurtTime > 0)
+            jumped = false;
 
         getRotationAnchor(player);
         if (controller == null)
@@ -127,6 +139,8 @@ public final class HeavyMetalClient {
         aerialLiftDuration = LIFT_BLEND_TICKS;
         aerialLiftTick = aerialLiftDuration;
         aerialLiftTarget = 0.0;
+        aerialAttackUsed = false;
+        jumped = false;
 
         rotationAnchor = null;
         controller = null;
@@ -176,7 +190,8 @@ public final class HeavyMetalClient {
         if (player.isUsingItem())
             return;
 
-        PacketDistributor.sendToServer(AttackRequestPayload.INSTANCE);
+        boolean aerialRequested = jumped && !player.onGround() && player.hurtTime == 0;
+        PacketDistributor.sendToServer(new AttackRequestPayload(aerialRequested));
     }
 
     @SubscribeEvent

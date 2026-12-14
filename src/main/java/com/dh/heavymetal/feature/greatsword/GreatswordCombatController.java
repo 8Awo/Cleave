@@ -70,7 +70,12 @@ public final class GreatswordCombatController {
 
     private ItemStack weapon;
 
-    public void requestAttack(ServerPlayer player) {
+    public void cancelQueuedJumpAerial() {
+        if (state == State.ATTACK && attack == GreatswordAttack.SECOND)
+            attackQueued = false;
+    }
+
+    public void requestAttack(ServerPlayer player, boolean aerialRequested) {
         if (!GreatswordCombat.canAttack(player))
             return;
 
@@ -79,12 +84,12 @@ public final class GreatswordCombatController {
 
         int elapsed = player.tickCount - startTick;
         switch (state) {
-            case IDLE -> startReadyAttack(player);
+            case IDLE -> startReadyAttack(player, aerialRequested);
 
             case ATTACK -> {
                 if (canChainSecond(player) && attack.durationTicks - elapsed <= INPUT_BUFFER_TICKS)
                     attackQueued = true;
-                else if (attack == GreatswordAttack.SECOND && !player.onGround() && elapsed >= AERIAL_BUFFER_TICK && GreatswordEnchantments.hasAerialAttack(player))
+                else if (attack == GreatswordAttack.SECOND && aerialRequested && !player.onGround() && elapsed >= AERIAL_BUFFER_TICK && GreatswordEnchantments.hasAerialAttack(player))
                     attackQueued = true;
                 else if (attack == GreatswordAttack.AERIAL && !player.onGround() && elapsed >= PLUNGE_BUFFER_TICK && GreatswordEnchantments.hasPlungeAttack(player))
                     attackQueued = true;
@@ -95,13 +100,13 @@ public final class GreatswordCombatController {
             case PLUNGE_WINDUP, PLUNGE, PLUNGE_RECOVERY -> { }
 
             case RECOVERY -> {
-                if (canChainAerial(player)) {
+                if (canChainAerial(player, aerialRequested)) {
                     if (AerialMotion.start(player))
                         startAttack(player, GreatswordAttack.AERIAL);
                 } else if (canChainSecond(player) && elapsed < RECOVERY_CHAIN_TICKS)
                     startAttack(player, GreatswordAttack.SECOND);
                 else if (canCancelRecovery(player))
-                    startReadyAttack(player);
+                    startReadyAttack(player, aerialRequested);
             }
         }
     }
@@ -201,7 +206,7 @@ public final class GreatswordCombatController {
         }
 
         if (!cancelled && attack == GreatswordAttack.SECOND && attackQueued) {
-            if (player.onGround()) {
+            if (player.onGround() || !GreatswordCombat.canRequestJumpAerial(player)) {
                 attackQueued = false;
             } else if (elapsed >= AERIAL_CHAIN_START_TICK) {
                 attackQueued = false;
@@ -229,7 +234,7 @@ public final class GreatswordCombatController {
             startRecovery(player);
     }
 
-    private void startReadyAttack(ServerPlayer player) {
+    private void startReadyAttack(ServerPlayer player, boolean aerialRequested) {
         if (player.onGround()) {
             if (player.isShiftKeyDown()
                     && GreatswordEnchantments.hasRisingAttack(player)
@@ -241,7 +246,7 @@ public final class GreatswordCombatController {
             return;
         }
 
-        if (!GreatswordEnchantments.hasAerialAttack(player)) {
+        if (!aerialRequested || !GreatswordEnchantments.hasAerialAttack(player)) {
             startAttack(player, GreatswordAttack.FIRST);
             return;
         }
@@ -312,10 +317,11 @@ public final class GreatswordCombatController {
             sendPhase(player, attack == GreatswordAttack.FIRST ? CombatStatePayload.Phase.RECOVERY_01 : CombatStatePayload.Phase.RECOVERY_02);
     }
 
-    private boolean canChainAerial(ServerPlayer player) {
+    private boolean canChainAerial(ServerPlayer player, boolean aerialRequested) {
         return state == State.RECOVERY
                 && attack == GreatswordAttack.SECOND
                 && !cancelled
+                && aerialRequested
                 && !player.onGround()
                 && player.getMainHandItem() == weapon
                 && GreatswordEnchantments.hasAerialAttack(player)

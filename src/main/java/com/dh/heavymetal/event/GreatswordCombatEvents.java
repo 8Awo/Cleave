@@ -71,10 +71,12 @@ public final class GreatswordCombatEvents {
     public static void onAerialKnockback(LivingKnockBackEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player))
             return;
-        if (!AerialMotion.isActive(player))
-            return;
 
-        event.setStrength(event.getStrength() * AERIAL_KNOCKBACK_MULTIPLIER);
+        if (AerialMotion.isActive(player))
+            event.setStrength(event.getStrength() * AERIAL_KNOCKBACK_MULTIPLIER);
+
+        if (!event.isCanceled() && event.getStrength() > 0.0F)
+            GreatswordCombat.onKnockback(player);
     }
 
     @SubscribeEvent
