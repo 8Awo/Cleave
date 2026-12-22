@@ -4,6 +4,7 @@ import com.dh.cleave.client.animation.BladeRig;
 import com.dh.cleave.client.animation.ViewmodelAnimation;
 import com.dh.cleave.client.animation.WeaponTrail;
 import com.dh.cleave.client.render.CleaveRenderTypes;
+import com.dh.cleave.client.render.WeaponTrailTexture;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -68,7 +69,9 @@ public final class GreatswordTrailRenderer {
 
     private static void renderWindow(PoseStack poseStack, MultiBufferSource buffers, float duration, CenterSampler sampler, float from, float to, float nowTime) {
         List<CenterPoint> points = collectPoints(duration, sampler, from, to, nowTime);
-        VertexConsumer consumer = buffers.getBuffer(CleaveRenderTypes.WEAPON_TRAIL);
+        boolean colorOnly = CleaveRenderTypes.useColorTrail();
+        VertexConsumer consumer = buffers.getBuffer(colorOnly ? CleaveRenderTypes.COLOR_TRAIL : CleaveRenderTypes.WEAPON_TRAIL);
+        WeaponTrailTexture contour = colorOnly ? new WeaponTrailTexture() : null;
         PoseStack.Pose matrix = poseStack.last();
 
         Vector3f previousSide = null;
@@ -85,8 +88,12 @@ public final class GreatswordTrailRenderer {
             float taper = calculateTaper(current.time(), from, to);
             float width = calculateWidth(speed, taper);
             TrailPoint section = createSection(current, side, width);
-            if (previousSection != null)
-                emitQuad(consumer, matrix, previousSection, section);
+            if (previousSection != null) {
+                if (contour != null)
+                    contour.emit(consumer, matrix, previousSection.segment(), section.segment(), previousSection.u(), section.u(), previousSection.life(), section.life());
+                else
+                    emitQuad(consumer, matrix, previousSection, section);
+            }
 
             previousSide = side;
             previousSection = section;

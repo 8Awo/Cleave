@@ -232,7 +232,6 @@ public final class ThirdPersonAnimation {
         float motionTime = tick - started;
         clip.sample(sampleTime(motion, clip, motionTime, limbSwing), pose);
 
-        // End in the current gait at the correct step of the walking cycle.
         int tail = switch (motion) {
             case GUARD_EXIT -> 5;
             case EQUIP, RECOVERY_01, RECOVERY_02, PLUNGE_RECOVERY -> 7;
@@ -316,6 +315,7 @@ public final class ThirdPersonAnimation {
                 animation.renderTrails(poses, buffers);
 
         buffers.endBatch(CleaveRenderTypes.WEAPON_TRAIL);
+        buffers.endBatch(CleaveRenderTypes.COLOR_TRAIL);
     }
 
     private void renderTrails(PoseStack poses, MultiBufferSource buffers) {
