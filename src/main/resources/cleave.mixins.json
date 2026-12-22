@@ -3,7 +3,8 @@
   "package": "com.dh.cleave.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ItemEntityMixin"
+    "ItemEntityMixin",
+    "compat.BetterCombatWeaponRegistryMixin"
   ],
   "client": [
     "client.CameraMixin",
