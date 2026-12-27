@@ -4,14 +4,11 @@
   "attributes": ["Position"],
   "samplers": [
     { "name": "MaskColor" },
-    { "name": "MaskDepth" }
+    { "name": "MaskDepth" },
+    { "name": "OriginalDepth" }
   ],
   "uniforms": [
-    {
-      "name": "RADIUS",
-      "type": "int",
-      "count": 1,
-      "values": [0]
-    }
+    { "name": "RADIUS", "type": "int", "count": 1, "values": [0] },
+    { "name": "Horizontal", "type": "int", "count": 1, "values": [0] }
   ]
 }

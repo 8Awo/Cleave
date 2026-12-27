@@ -32,6 +32,7 @@ public final class GreatswordMask {
     private static final int OUTLINE_RADIUS = 8;
 
     private static TextureTarget mask;
+    private static TextureTarget horizontalMask;
 
     private record Entry(PoseStack.Pose pose, Vector3f[] vertices, int color) {}
 
@@ -63,7 +64,7 @@ public final class GreatswordMask {
 
         try {
             RenderSystem.depthMask(true);
-            prepare(main);
+            mask = prepare(mask, main);
 
             view.set(event.getModelViewMatrix());
             RenderSystem.applyModelViewMatrix();
@@ -103,7 +104,7 @@ public final class GreatswordMask {
                 main.bindWrite(true);
             }
         } else
-            composite(previousDepthMask, bounds);
+            composite(main, previousDepthMask, bounds);
     }
 
     @SubscribeEvent
@@ -111,6 +112,11 @@ public final class GreatswordMask {
         if (mask != null) {
             mask.destroyBuffers();
             mask = null;
+        }
+
+        if (horizontalMask != null) {
+            horizontalMask.destroyBuffers();
+            horizontalMask = null;
         }
     }
 
@@ -127,22 +133,59 @@ public final class GreatswordMask {
         mask.bindWrite(true);
     }
 
-    private static void composite(boolean previousDepthMask, Vector4f bounds) {
+    private static TextureTarget prepare(TextureTarget target, RenderTarget main) {
+        int width = main.viewWidth;
+        int height = main.viewHeight;
+        if (target == null) {
+            target = new TextureTarget(width, height, true, Minecraft.ON_OSX);
+            target.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
+        } else if (target.width != width || target.height != height)
+            target.resize(width, height, Minecraft.ON_OSX);
+
+        target.clear(Minecraft.ON_OSX);
+        target.bindWrite(true);
+
+        return target;
+    }
+
+    private static void composite(RenderTarget main, boolean previousDepthMask, Vector4f bounds) {
         ShaderInstance shader = CleaveShaders.getPickupOutline();
         if (shader == null)
             return;
 
-        shader.setSampler("MaskColor", mask.getColorTextureId());
-        shader.setSampler("MaskDepth", mask.getDepthTextureId());
-
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL30.GL_LEQUAL);
-        RenderSystem.depthMask(false);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableBlend();
 
         try {
-            shader.safeGetUniform("RADIUS").set(OUTLINE_RADIUS);
+            try {
+                horizontalMask = prepare(horizontalMask, main);
+                drawPass(shader, mask, bounds, true);
+            } finally {
+                main.bindWrite(true);
+            }
+
+            RenderSystem.depthMask(false);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+
+            drawPass(shader, horizontalMask, bounds, false);
+        } finally {
+            RenderSystem.disableBlend();
+            RenderSystem.depthMask(previousDepthMask);
+        }
+    }
+
+    private static void drawPass(ShaderInstance shader, TextureTarget input, Vector4f bounds, boolean horizontal) {
+        shader.setSampler("MaskColor", input.getColorTextureId());
+        shader.setSampler("MaskDepth", input.getDepthTextureId());
+        shader.setSampler("OriginalDepth", mask.getDepthTextureId());
+
+        shader.safeGetUniform("RADIUS").set(OUTLINE_RADIUS);
+        shader.safeGetUniform("Horizontal").set(horizontal ? 1 : 0);
+
+        try {
             shader.apply();
 
             BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
@@ -154,8 +197,6 @@ public final class GreatswordMask {
             BufferUploader.draw(builder.buildOrThrow());
         } finally {
             shader.clear();
-            RenderSystem.disableBlend();
-            RenderSystem.depthMask(previousDepthMask);
         }
     }
 
