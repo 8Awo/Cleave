@@ -120,19 +120,6 @@ public final class GreatswordMask {
         }
     }
 
-    private static void prepare(RenderTarget main) {
-        int width = main.viewWidth;
-        int height = main.viewHeight;
-        if (mask == null) {
-            mask = new TextureTarget(width, height, true, Minecraft.ON_OSX);
-            mask.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
-        } else if (mask.width != width || mask.height != height)
-            mask.resize(width, height, Minecraft.ON_OSX);
-
-        mask.clear(Minecraft.ON_OSX);
-        mask.bindWrite(true);
-    }
-
     private static TextureTarget prepare(TextureTarget target, RenderTarget main) {
         int width = main.viewWidth;
         int height = main.viewHeight;

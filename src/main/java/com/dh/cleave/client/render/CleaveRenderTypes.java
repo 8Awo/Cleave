@@ -14,21 +14,6 @@ import java.util.function.Supplier;
 public final class CleaveRenderTypes {
     public static final RenderType WEAPON_TRAIL = trail("cleave_weapon_trail", DefaultVertexFormat.POSITION_TEX_COLOR, CleaveShaders::getWeaponTrail);
     public static final RenderType COLOR_TRAIL = trail("cleave_color_trail", DefaultVertexFormat.POSITION_COLOR, GameRenderer::getPositionColorShader);
-    public static final RenderType PICKUP_OUTLINE_DEPTH = RenderType.create("cleave_pickup_outline_depth", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 16384, false, false,
-            RenderType.CompositeState.builder()
-                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
-                    .setWriteMaskState(RenderStateShard.DEPTH_WRITE)
-                    .setCullState(RenderStateShard.CULL)
-                    .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
-                    .createCompositeState(false));
-    public static final RenderType PICKUP_OUTLINE = RenderType.create("cleave_pickup_outline", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 16384, false, false,
-            RenderType.CompositeState.builder()
-                    .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
-                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
-                    .setWriteMaskState(RenderStateShard.COLOR_WRITE)
-                    .setCullState(RenderStateShard.CULL)
-                    .setDepthTestState(RenderStateShard.EQUAL_DEPTH_TEST)
-                    .createCompositeState(false));
     public static final RenderType PICKUP_MASK = RenderType.create("cleave_pickup_mask", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 16384, false, false,
             RenderType.CompositeState.builder()
                     .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
