@@ -14,6 +14,7 @@ import java.io.IOException;
 @EventBusSubscriber(modid = Cleave.MOD_ID, value = Dist.CLIENT)
 public final class CleaveShaders {
     private static ShaderInstance weaponTrail;
+    private static ShaderInstance pickupOutline;
 
     @SubscribeEvent
     public static void registerShaders(RegisterShadersEvent event) throws IOException {
@@ -22,11 +23,17 @@ public final class CleaveShaders {
                 ResourceLocation.fromNamespaceAndPath(Cleave.MOD_ID, "weapon_trail"),
                 DefaultVertexFormat.POSITION_TEX_COLOR
         );
+        ShaderInstance outline = new ShaderInstance(event.getResourceProvider(), ResourceLocation.fromNamespaceAndPath(Cleave.MOD_ID, "pickup_outline"), DefaultVertexFormat.POSITION);
 
         event.registerShader(shader, loadedShader -> weaponTrail = loadedShader);
+        event.registerShader(outline, loaded -> pickupOutline = loaded);
     }
 
     public static ShaderInstance getWeaponTrail() {
         return weaponTrail;
+    }
+
+    public static ShaderInstance getPickupOutline() {
+        return pickupOutline;
     }
 }

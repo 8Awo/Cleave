@@ -7,6 +7,7 @@ import net.minecraft.world.phys.Vec3;
 public final class DroppedWeaponMotion {
     private static final double TUMBLE_DAMPING = 0.16;
     private static final double LANDING_DAMPING = 0.45;
+    private static final float OUTLINE_FADE_TICKS = 2.0F;
 
     private double tumbleOffset;
 
@@ -18,6 +19,8 @@ public final class DroppedWeaponMotion {
     private double previousTime;
     private double landingTime = Double.NaN;
     private boolean wasGrounded;
+
+    private float outlineProgress;
 
     public DroppedWeaponMotion(ItemEntity entity, double now) {
         long seed = entity.getUUID().getLeastSignificantBits();
@@ -38,9 +41,12 @@ public final class DroppedWeaponMotion {
         tumbleOffset = wasGrounded ? 0.0 : 110.0 + random * 50.0;
     }
 
-    public void update(ItemEntity entity, double now, double groundDistance) {
+    public void update(ItemEntity entity, double now, double groundDistance, boolean targeted) {
         double dt = Math.clamp(now - previousTime, 0.0, 10.0);
         previousTime = now;
+
+        float step = (float) dt / OUTLINE_FADE_TICKS;
+        outlineProgress = Math.clamp(outlineProgress + (targeted ? step : -step), 0.0F, 1.0F);
 
         if (isGrounded(entity) && groundDistance <= 0.08) {
             if (!wasGrounded)
@@ -70,6 +76,11 @@ public final class DroppedWeaponMotion {
 
         double tumbleDamping = TUMBLE_DAMPING + approach * LANDING_DAMPING;
         tumbleOffset *= Math.exp(-tumbleDamping * dt);
+    }
+
+    public float getOutlineOpacity() {
+        float t = outlineProgress;
+        return t * t * (3.0F - 2.0F * t);
     }
 
     public float getYaw() {

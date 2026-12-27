@@ -5,7 +5,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -13,6 +16,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Vector3f;
 
 import java.util.Map;
@@ -32,7 +36,7 @@ public final class DroppedGreatswordRenderer {
         double distance = getGroundDistance(entity, partialTick);
 
         DroppedWeaponMotion motion = MOTIONS.computeIfAbsent(entity, key -> new DroppedWeaponMotion(key, now));
-        motion.update(entity, now, distance);
+        motion.update(entity, now, distance, GreatswordInteraction.isTargeted(entity));
 
         float yaw = motion.getYaw();
         float rotation = motion.getRotation(now);
@@ -51,7 +55,16 @@ public final class DroppedGreatswordRenderer {
             poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
             poseStack.mulPose(Axis.ZP.rotationDegrees(rotation));
             poseStack.scale(SCALE, SCALE, 1.0F);
-            Minecraft.getInstance().getItemRenderer().renderStatic(entity.getItem(), ItemDisplayContext.NONE, packedLight, OverlayTexture.NO_OVERLAY, poseStack, buffer, entity.level(), entity.getId());
+
+            ItemRenderer renderer = Minecraft.getInstance().getItemRenderer();
+            BakedModel model = renderer.getModel(entity.getItem(), entity.level(), null, entity.getId());
+            renderer.render(entity.getItem(), ItemDisplayContext.NONE, false, poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY, model);
+
+            float opacity = motion.getOutlineOpacity();
+            if (opacity > 0.0F) {
+                SpriteContents sprite = model.getParticleIcon(ModelData.EMPTY).contents();
+                GreatswordOutline.submit(sprite, poseStack.last(), opacity);
+            }
         } finally {
             poseStack.popPose();
         }

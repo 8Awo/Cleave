@@ -1,0 +1,17 @@
+{
+  "vertex": "cleave:pickup_outline",
+  "fragment": "cleave:pickup_outline",
+  "attributes": ["Position"],
+  "samplers": [
+    { "name": "MaskColor" },
+    { "name": "MaskDepth" }
+  ],
+  "uniforms": [
+    {
+      "name": "RADIUS",
+      "type": "int",
+      "count": 1,
+      "values": [0]
+    }
+  ]
+}

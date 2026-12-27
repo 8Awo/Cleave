@@ -12,7 +12,6 @@
     "client.EntityMixin",
     "client.ItemEntityRendererMixin",
     "client.ItemPickupParticleMixin",
-    "client.MinecraftMixin",
     "client.PlayerModelMixin",
     "client.PlayerItemInHandLayerMixin",
     "client.GuiMixin"
