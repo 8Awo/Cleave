@@ -19,3 +19,4 @@ src/generated/resources/.cache/
 .DS_Store
 Thumbs.db
 *.log
+*.patch
